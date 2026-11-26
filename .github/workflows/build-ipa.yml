@@ -3,6 +3,11 @@ name: Build iOS IPA
 on:
   push:
     branches: [main, master]
+    paths:
+      - 'WordDictation/**'
+      - 'project.yml'
+      - 'ExportOptions.plist'
+      - '.github/workflows/build-ipa.yml'
   workflow_dispatch:
 
 jobs:
