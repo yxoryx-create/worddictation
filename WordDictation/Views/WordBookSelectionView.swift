@@ -1,0 +1,168 @@
+import SwiftUI
+
+/// 词库选择 + 范围/模式配置
+///
+/// 入口参数：
+/// - preselectedBook：从 HomeView 词库列表进入时已选定，从"开始听写"进入时为 nil（需自己选）
+struct WordBookSelectionView: View {
+
+    @EnvironmentObject var libraryStore: WordLibraryStore
+
+    var preselectedBook: WordBook?
+
+    @State private var selectedBookId: UUID?
+    @State private var rangeMode: RangeMode = .all
+    @State private var rangeStart: Int = 1
+    @State private var rangeEnd: Int = 20
+    @State private var randomCount: Int = 10
+    @State private var inputMode: QuizItem.InputMode = .keyboard
+    @State private var speakMode: QuizSession.SpeakMode = .wordOnly
+    @State private var showStartSheet = false
+
+    enum RangeMode: String, CaseIterable, Identifiable {
+        case all      = "全部"
+        case slice    = "指定范围"
+        case random   = "随机抽取"
+        var id: String { rawValue }
+    }
+
+    init(preselectedBook: WordBook? = nil) {
+        self.preselectedBook = preselectedBook
+    }
+
+    private var selectedBook: WordBook? {
+        libraryStore.allBooks.first { $0.id == selectedBookId }
+    }
+
+    var body: some View {
+        Form {
+            bookSection
+            if selectedBook != nil {
+                rangeSection
+                modeSection
+                startSection
+            }
+        }
+        .navigationTitle("听写设置")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear { setupDefaults() }
+        .navigationDestination(isPresented: $showStartSheet) {
+            if let book = selectedBook, let words = pickedWords(from: book) {
+                DictationView(book: book, words: words,
+                              inputMode: inputMode, speakMode: speakMode)
+            }
+        }
+    }
+
+    // MARK: - Sections
+
+    private var bookSection: some View {
+        Section("词库") {
+            if let pre = preselectedBook {
+                // 已预选，仅展示
+                row(book: pre)
+            } else {
+                Picker("选择词库", selection: $selectedBookId) {
+                    ForEach(libraryStore.allBooks) { book in
+                        Text("\(book.name) (\(book.count))").tag(book.id as UUID?)
+                    }
+                }
+            }
+        }
+    }
+
+    private func row(book: WordBook) -> some View {
+        HStack {
+            VStack(alignment: .leading) {
+                Text(book.name).font(.body)
+                Text("\(book.count) 词 · \(book.level.displayName)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private var rangeSection: some View {
+        Section("范围") {
+            Picker("范围", selection: $rangeMode) {
+                ForEach(RangeMode.allCases) { Text($0.rawValue).tag($0) }
+            }
+            .pickerStyle(.segmented)
+
+            switch rangeMode {
+            case .all:
+                Text("共 \(selectedBook?.count ?? 0) 词，全部听写")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            case .slice:
+                Stepper("起始：\(rangeStart)", value: $rangeStart, in: 1...(selectedBook?.count ?? 1))
+                Stepper("结束：\(rangeEnd)", value: $rangeEnd, in: rangeStart...(selectedBook?.count ?? 1))
+            case .random:
+                Stepper("抽取：\(randomCount) 词", value: $randomCount, in: 1...(selectedBook?.count ?? 1))
+            }
+        }
+    }
+
+    private var modeSection: some View {
+        Section("输入方式") {
+            Picker("输入", selection: $inputMode) {
+                Text("键盘输入").tag(QuizItem.InputMode.keyboard)
+                Text("手写识别").tag(QuizItem.InputMode.handwriting)
+            }
+            .pickerStyle(.segmented)
+        }
+        Section("朗读内容") {
+            Picker("朗读", selection: $speakMode) {
+                Text("仅单词").tag(QuizSession.SpeakMode.wordOnly)
+                Text("单词+词义").tag(QuizSession.SpeakMode.wordAndMeaning)
+                Text("单词+例句").tag(QuizSession.SpeakMode.wordAndExample)
+            }
+            .pickerStyle(.segmented)
+        }
+    }
+
+    private var startSection: some View {
+        Section {
+            Button {
+                showStartSheet = true
+            } label: {
+                HStack {
+                    Spacer()
+                    Label("开始听写", systemImage: "play.fill")
+                    Spacer()
+                }
+                .font(.headline)
+            }
+            .disabled(selectedBook == nil || pickedWords(from: selectedBook!)?.isEmpty ?? true)
+        }
+    }
+
+    // MARK: - 逻辑
+
+    private func setupDefaults() {
+        if selectedBookId == nil {
+            selectedBookId = preselectedBook?.id ?? libraryStore.allBooks.first?.id
+        }
+        if let book = selectedBook {
+            if rangeEnd > book.count { rangeEnd = min(20, book.count) }
+            if rangeStart > book.count { rangeStart = 1 }
+            if randomCount > book.count { randomCount = book.count }
+        }
+    }
+
+    private func pickedWords(from book: WordBook) -> [Word]? {
+        switch rangeMode {
+        case .all:    return book.words
+        case .slice:  return book.slice(from: rangeStart, to: rangeEnd)
+        case .random: return book.random(randomCount)
+        }
+    }
+}
+
+#Preview {
+    NavigationStack {
+        WordBookSelectionView()
+    }
+    .environmentObject(WordLibraryStore.shared)
+    .environmentObject(SpeechService.shared)
+}

@@ -1,0 +1,104 @@
+name: Build iOS IPA
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install xcodegen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Show generated project
+        run: |
+          ls -la
+          echo "---"
+          find WordDictation.xcodeproj -type f | head -20
+
+      - name: Resolve Swift packages
+        run: |
+          xcodebuild -project WordDictation.xcodeproj \
+            -scheme WordDictation \
+            -resolvePackageDependencies || true
+
+      - name: Build archive (unsigned)
+        run: |
+          mkdir -p build
+          set -o pipefail
+          xcodebuild archive \
+            -project WordDictation.xcodeproj \
+            -scheme WordDictation \
+            -archivePath build/WordDictation.xcarchive \
+            -destination "generic/platform=iOS" \
+            -configuration Release \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            AD_HOC_CODE_SIGNING_ALLOWED=YES \
+            | tee build/build.log
+
+      - name: Export unsigned IPA
+        run: |
+          mkdir -p build/ipa
+          xcodebuild -exportArchive \
+            -archivePath build/WordDictation.xcarchive \
+            -exportPath build/ipa \
+            -exportOptionsPlist ExportOptions.plist \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            | tee build/export.log || true
+
+      - name: Fallback - package .app into IPA manually
+        if: ${{ hashFiles('build/ipa/*.ipa') == '' }}
+        run: |
+          echo "ExportArchive failed, falling back to manual IPA packaging"
+          APP_PATH=$(find build/WordDictation.xcarchive -name "WordDictation.app" -type d | head -1)
+          echo "Found app: $APP_PATH"
+          if [ -z "$APP_PATH" ]; then
+            echo "No .app found in archive"
+            exit 1
+          fi
+          mkdir -p build/ipa/Payload
+          cp -R "$APP_PATH" build/ipa/Payload/
+          cd build/ipa
+          zip -r ../WordDictation-unsigned.ipa Payload
+          cd ../..
+          ls -la build/ipa/
+
+      - name: Locate IPA
+        id: ipa
+        run: |
+          IPA=$(find build -name "*.ipa" -type f | head -1)
+          echo "ipa_path=$IPA" >> $GITHUB_OUTPUT
+          echo "Found IPA: $IPA"
+          if [ -z "$IPA" ]; then
+            echo "::error::No IPA produced"
+            exit 1
+          fi
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: WordDictation-IPA
+          path: ${{ steps.ipa.outputs.ipa_path }}
+          retention-days: 30
+
+      - name: Upload build logs on failure
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-logs
+          path: build/*.log
+          retention-days: 7
