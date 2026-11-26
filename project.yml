@@ -12,6 +12,10 @@ settings:
     TARGETED_DEVICE_FAMILY: "1,2"
     ENABLE_USER_SCRIPT_SANDBOXING: "NO"
     GENERATE_INFOPLIST_FILE: "NO"
+    CODE_SIGNING_ALLOWED: "NO"
+    CODE_SIGNING_REQUIRED: "NO"
+    CODE_SIGN_IDENTITY: ""
+    DEVELOPMENT_TEAM: ""
 
 targets:
   WordDictation:
@@ -20,9 +24,12 @@ targets:
     deploymentTarget: "15.0"
     sources:
       - path: WordDictation
+        excludes:
+          - "Resources/Info.plist"
     info:
       path: WordDictation/Resources/Info.plist
       properties:
+        CFBundleDevelopmentRegion: zh_CN
         CFBundleDisplayName: 单词听写
         CFBundleShortVersionString: "1.0.0"
         CFBundleVersion: "1"
@@ -39,6 +46,7 @@ targets:
           - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
+        UIStatusBarHidden: false
         CFBundleDocumentTypes:
           - CFBundleTypeName: CSV 词库
             LSHandlerRank: Owner
@@ -50,9 +58,4 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.worddictation.app
         MARKETING_VERSION: "1.0.0"
         CURRENT_PROJECT_VERSION: "1"
-        CODE_SIGNING_ALLOWED: "NO"
-        CODE_SIGNING_REQUIRED: "NO"
-        CODE_SIGN_IDENTITY: ""
-        DEVELOPMENT_TEAM: ""
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-        INFOPLIST_KEY_UILaunchScreen_Generation: "YES"
