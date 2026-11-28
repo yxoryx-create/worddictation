@@ -19,7 +19,7 @@
 
 | 能力 | 框架 |
 |------|------|
-| UI | SwiftUI（iOS 15+） |
+| UI | SwiftUI（iOS 16+） |
 | 语音朗读 | AVFoundation / AVSpeechSynthesizer |
 | 手写画板 | PencilKit |
 | 手写识别 | Vision / VNRecognizeTextRequest |
@@ -101,7 +101,7 @@ WordDictation/
 
 ### 5. 运行
 
-选真机或模拟器（iOS 15+），Cmd+R 运行。
+选真机或模拟器（iOS 16+），Cmd+R 运行。
 
 ## 词库 JSON 格式
 
