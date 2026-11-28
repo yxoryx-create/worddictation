@@ -116,7 +116,6 @@ struct CanvasRepresentable: UIViewRepresentable {
         canvas.isOpaque = false
         canvas.minimumZoomScale = 1
         canvas.maximumZoomScale = 1
-        canvas.alwaysBouncesVertical = false
         controller.canvas = canvas
         return canvas
     }

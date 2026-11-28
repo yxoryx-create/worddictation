@@ -103,6 +103,7 @@ struct WordBookSelectionView: View {
         }
     }
 
+    @ViewBuilder
     private var modeSection: some View {
         Section("输入方式") {
             Picker("输入", selection: $inputMode) {
