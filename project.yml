@@ -2,7 +2,7 @@ name: WordDictation
 options:
   bundleIdPrefix: com.worddictation
   deploymentTarget:
-    iOS: "15.0"
+    iOS: "16.0"
   createIntermediateGroups: true
   groupSortPosition: top
 
@@ -21,7 +21,7 @@ targets:
   WordDictation:
     type: application
     platform: iOS
-    deploymentTarget: "15.0"
+    deploymentTarget: "16.0"
     sources:
       - path: WordDictation
         excludes:
