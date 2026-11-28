@@ -5,7 +5,7 @@ struct QuizItem: Codable, Identifiable, Hashable {
     let id: UUID
     let word: Word
     var userAnswer: String       // 用户作答（手写识别结果或键盘输入）
-    var isCorrect: Bool
+    var isCorrect: Bool?       // nil = 未作答，false = 答错，true = 答对
     var durationSeconds: Double
     var inputMode: InputMode     // 输入方式
 
@@ -47,7 +47,7 @@ struct QuizSession: Codable, Identifiable {
         self.items = words.map { QuizItem(id: UUID(),
                                           word: $0,
                                           userAnswer: "",
-                                          isCorrect: false,
+                                          isCorrect: nil,
                                           durationSeconds: 0,
                                           inputMode: inputMode) }
         self.startedAt = Date()
@@ -65,7 +65,7 @@ extension QuizSession {
     var answered: Int { items.filter { !$0.userAnswer.isEmpty }.count }
 
     /// 正确数
-    var correctCount: Int { items.filter { $0.isCorrect }.count }
+    var correctCount: Int { items.filter { $0.isCorrect == true }.count }
 
     /// 准确率 0~1
     var accuracy: Double {
@@ -73,7 +73,7 @@ extension QuizSession {
     }
 
     /// 错题列表
-    var wrongItems: [QuizItem] { items.filter { !$0.isCorrect && !$0.userAnswer.isEmpty } }
+    var wrongItems: [QuizItem] { items.filter { $0.isCorrect == false && !$0.userAnswer.isEmpty } }
 
     /// 是否已结束
     var isFinished: Bool { finishedAt != nil }

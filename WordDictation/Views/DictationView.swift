@@ -62,7 +62,7 @@ struct DictationView: View {
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(true)
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
+            ToolbarItem(placement: .navigationBarLeading) {
                 Button("退出") { dismiss() }
                     .foregroundStyle(.red)
             }

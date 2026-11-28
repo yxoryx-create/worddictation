@@ -32,7 +32,7 @@ struct CSVImporter {
             content = try String(contentsOf: url, encoding: .utf8)
         } catch {
             // 兼容 GBK 编码的中文 CSV
-            if let gbk = String(contentsOf: url, encoding: .init(rawValue: 0x800003D8)) {
+            if let gbk = try? String(contentsOf: url, encoding: String.Encoding(rawValue: 0x800003D8)) {
                 content = gbk
             } else {
                 throw ImportError.readFailed(error.localizedDescription)

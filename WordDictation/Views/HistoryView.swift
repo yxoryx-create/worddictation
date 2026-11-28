@@ -33,7 +33,7 @@ struct HistoryView: View {
         .navigationBarTitleDisplayMode(.large)
         .toolbar {
             if !historyStore.sessions.isEmpty {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .navigationBarTrailing) {
                     Button(role: .destructive) {
                         showClearAlert = true
                     } label: {
