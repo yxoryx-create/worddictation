@@ -2,9 +2,9 @@ import SwiftUI
 
 /// 听写主界面：朗读 → 输入 → 判断 → 下一题
 ///
-/// 支持两种输入：
-/// - keyboard：TextField 直接输入
-/// - handwriting：自绘 UIKit 画板 + Vision OCR 识别，停笔自动识别并提交（识别逻辑在 HandwritingCanvasView 内部）
+/// 横屏与竖屏保持一致的纵向排版（题目 → 朗读 → 输入 → 反馈 → 操作），
+/// 横屏通过压缩间距/字号、答完后隐藏输入区来适配有限高度。
+/// 支持三种输入：键盘、手写（停笔自动识别提交）、选择题。
 struct DictationView: View {
 
     @EnvironmentObject var speech: SpeechService
@@ -31,6 +31,8 @@ struct DictationView: View {
     @State private var showResult = false
     /// 答对后自动进入下一题的延时任务
     @State private var autoAdvanceWork: DispatchWorkItem?
+    /// 答错后是否展开正确答案（默认折叠，先给重答机会）
+    @State private var showAnswer = false
 
     init(book: WordBook,
          words: [Word],
@@ -50,36 +52,17 @@ struct DictationView: View {
 
     var body: some View {
         GeometryReader { geo in
-            // 横屏可用高度很小：改左右分栏，左列输入、右列题目信息与按钮
-            let landscape = geo.size.width > geo.size.height
+            // 横屏只是更紧凑，排版顺序与竖屏完全一致
+            let compact = geo.size.width > geo.size.height
             VStack(spacing: 0) {
-                progressBar(compact: landscape)
-                if landscape {
-                    HStack(alignment: .top, spacing: 16) {
-                        // 左列：输入区（手写画板不能放进 ScrollView，否则吞掉触摸）
-                        VStack(spacing: 8) {
-                            inputArea(compact: true,
-                                      canvasHeight: max(110, geo.size.height - 170))
-                        }
-                        .frame(maxWidth: .infinity)
-
-                        // 右列：题目、朗读、反馈、操作
-                        VStack(spacing: 10) {
-                            questionHeader
-                            playButton
-                            feedbackArea
-                            Spacer(minLength: 0)
-                            actionButtons
-                        }
-                        .frame(maxWidth: .infinity)
-                    }
-                    .padding(12)
-                } else if inputMode == .handwriting {
-                    // 竖屏手写：不进 ScrollView，避免手势冲突
-                    portraitContent(compact: false, canvasHeight: 240)
+                progressBar(compact: compact)
+                if inputMode == .handwriting {
+                    // 手写不进 ScrollView：外层滚动手势会吞掉手指触摸
+                    portraitContent(compact: compact,
+                                    canvasHeight: compact ? max(90, geo.size.height - 300) : 240)
                 } else {
                     ScrollView {
-                        portraitContent(compact: false, canvasHeight: 240)
+                        portraitContent(compact: compact, canvasHeight: 240)
                     }
                 }
             }
@@ -107,14 +90,17 @@ struct DictationView: View {
 
     @ViewBuilder
     private func portraitContent(compact: Bool, canvasHeight: CGFloat) -> some View {
-        VStack(spacing: compact ? 10 : 20) {
-            questionHeader
-            playButton
-            inputArea(compact: compact, canvasHeight: canvasHeight)
-            feedbackArea
+        VStack(spacing: compact ? 6 : 20) {
+            questionHeader(compact: compact)
+            playButton(compact: compact)
+            // 横屏且本题已作答：隐藏输入区，把空间让给反馈与操作按钮，避免溢出被裁
+            if !(compact && vm.currentItem.isCorrect != nil) {
+                inputArea(compact: compact, canvasHeight: canvasHeight)
+            }
+            feedbackArea(compact: compact)
             actionButtons
         }
-        .padding(compact ? 12 : 16)
+        .padding(compact ? 8 : 16)
     }
 
     /// 输入区：按输入方式分发（横竖屏共用）
@@ -151,8 +137,8 @@ struct DictationView: View {
 
     // MARK: - 题目头部（默认隐藏词义，仅在提示或答错后展示）
 
-    private var questionHeader: some View {
-        VStack(spacing: 8) {
+    private func questionHeader(compact: Bool) -> some View {
+        VStack(spacing: compact ? 4 : 8) {
             if vm.showHint || vm.currentItem.isCorrect == false {
                 VStack(spacing: 4) {
                     Text(vm.currentWord.partOfSpeech)
@@ -184,21 +170,21 @@ struct DictationView: View {
             }
         }
         .frame(maxWidth: .infinity)
-        .padding()
+        .padding(compact ? 8 : 16)
         .background(Color(.secondarySystemBackground))
         .clipShape(RoundedRectangle(cornerRadius: 12))
     }
 
     // MARK: - 朗读按钮
 
-    private var playButton: some View {
-        HStack(spacing: 16) {
+    private func playButton(compact: Bool) -> some View {
+        HStack(spacing: compact ? 10 : 16) {
             Button {
                 speakCurrent()
             } label: {
                 Label(speech.isSpeaking ? "朗读中…" : "朗读",
                       systemImage: speech.isSpeaking ? "speaker.wave.2.bubble" : "play.circle.fill")
-                    .font(.title3)
+                    .font(compact ? .subheadline : .title3)
             }
             .buttonStyle(.borderedProminent)
 
@@ -206,7 +192,7 @@ struct DictationView: View {
                 speech.speakWord(vm.currentWord.spelling)
             } label: {
                 Label("仅单词", systemImage: "1.circle")
-                    .font(.subheadline)
+                    .font(compact ? .caption : .subheadline)
             }
             .buttonStyle(.bordered)
         }
@@ -249,7 +235,7 @@ struct DictationView: View {
     // MARK: - 手写输入
 
     private func handwritingInput(canvasHeight: CGFloat, compact: Bool) -> some View {
-        VStack(spacing: compact ? 8 : 12) {
+        VStack(spacing: compact ? 6 : 12) {
             HandwritingCanvasView(
                 recognizedText: $recognizedText,
                 candidates: $candidates,
@@ -290,13 +276,13 @@ struct DictationView: View {
 
     // MARK: - 反馈区
 
-    private var feedbackArea: some View {
+    private func feedbackArea(compact: Bool) -> some View {
         Group {
             if let correct = vm.currentItem.isCorrect {
-                VStack(spacing: 8) {
+                VStack(spacing: compact ? 6 : 8) {
                     if correct {
                         Label("正确！", systemImage: "checkmark.seal.fill")
-                            .font(.title2.bold())
+                            .font(compact ? .title3.bold() : .title2.bold())
                             .foregroundStyle(.green)
                         if let next = ReviewStore.shared.nextText(for: vm.currentWord) {
                             Text(next)
@@ -304,16 +290,47 @@ struct DictationView: View {
                                 .foregroundStyle(.secondary)
                         }
                     } else {
-                        VStack(spacing: 4) {
+                        // 答错：默认不显示答案，先给重答机会
+                        VStack(spacing: compact ? 4 : 6) {
                             Label("错误", systemImage: "xmark.seal.fill")
-                                .font(.title2.bold())
+                                .font(compact ? .title3.bold() : .title2.bold())
                                 .foregroundStyle(.red)
-                            Text("正确答案：\(vm.currentWord.spelling)")
-                                .font(.body.weight(.semibold))
-                            if !vm.currentWord.phonetic.isEmpty {
-                                Text(vm.currentWord.phonetic)
+
+                            if showAnswer {
+                                VStack(spacing: 2) {
+                                    Text("正确答案：\(vm.currentWord.spelling)")
+                                        .font(.body.weight(.semibold))
+                                    if !vm.currentWord.phonetic.isEmpty {
+                                        Text(vm.currentWord.phonetic)
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                }
+                            } else {
+                                Text("写错了，可以再试一次")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
+                            }
+
+                            HStack(spacing: 12) {
+                                Button {
+                                    retry()
+                                } label: {
+                                    Label("重答", systemImage: "arrow.counterclockwise")
+                                        .font(.subheadline)
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .tint(.orange)
+
+                                Button {
+                                    showAnswer = true
+                                } label: {
+                                    Label(showAnswer ? "已显示答案" : "查看答案",
+                                          systemImage: "eye")
+                                        .font(.subheadline)
+                                }
+                                .buttonStyle(.bordered)
+                                .disabled(showAnswer)
                             }
                         }
                     }
@@ -326,18 +343,18 @@ struct DictationView: View {
                     }
                     .buttonStyle(.borderless)
                 }
-                .padding()
+                .padding(compact ? 8 : 16)
                 .frame(maxWidth: .infinity)
                 .background(correct ? Color.green.opacity(0.1) : Color.red.opacity(0.1))
                 .clipShape(RoundedRectangle(cornerRadius: 12))
             } else {
-                HStack(spacing: 16) {
+                HStack(spacing: compact ? 12 : 16) {
                     Button {
                         vm.toggleHint()
                     } label: {
                         Label(vm.showHint ? "隐藏释义" : "提示释义",
                               systemImage: vm.showHint ? "eye.slash" : "lightbulb")
-                            .font(.caption)
+                            .font(compact ? .caption2 : .caption)
                     }
                     .buttonStyle(.borderless)
 
@@ -346,7 +363,7 @@ struct DictationView: View {
                     } label: {
                         Label(vm.showExample ? "隐藏例句" : "查看例句",
                               systemImage: vm.showExample ? "eye.slash" : "doc.text")
-                            .font(.caption)
+                            .font(compact ? .caption2 : .caption)
                     }
                     .buttonStyle(.borderless)
                 }
@@ -429,7 +446,7 @@ struct DictationView: View {
         scheduleAutoAdvanceIfCorrect()
     }
 
-    /// 答对后短暂停留展示反馈，再自动进入下一题；答错则停留供查看正确答案
+    /// 答对后短暂停留展示反馈，再自动进入下一题；答错则停留供重答/查看答案
     private func scheduleAutoAdvanceIfCorrect() {
         guard vm.currentItem.isCorrect == true, !vm.isFinished else { return }
         autoAdvanceWork?.cancel()
@@ -441,6 +458,15 @@ struct DictationView: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.9, execute: work)
     }
 
+    /// 答错后重新作答：清空本题状态与输入，画板解锁，答案重新折叠
+    private func retry() {
+        autoAdvanceWork?.cancel()
+        autoAdvanceWork = nil
+        vm.retryCurrent()
+        showAnswer = false
+        resetInput()
+    }
+
     private func resetInput() {
         autoAdvanceWork?.cancel()
         autoAdvanceWork = nil
@@ -449,6 +475,7 @@ struct DictationView: View {
         candidates = []
         isRecognizing = false
         selectedChoice = nil
+        showAnswer = false
         canvasResetToken += 1
     }
 
@@ -484,6 +511,9 @@ final class DictationViewModel: ObservableObject {
 
     private let checker = AnswerChecker.default
 
+    /// 已把作答结果写入遗忘曲线的题目索引，避免重复写入
+    private var committed = Set<Int>()
+
     init(session: QuizSession) {
         self.session = session
     }
@@ -515,10 +545,28 @@ final class DictationViewModel: ObservableObject {
                                                      correctSpelling: currentWord.spelling)
         session.items[currentIndex].userAnswer = answer
         session.items[currentIndex].isCorrect = correct
-        // 遗忘曲线：按作答结果安排下次复习时间
-        ReviewStore.shared.record(word: currentWord, correct: correct)
-        // 答错自动展示释义
+        // 复习记录延后到本题定稿时写入：重答只需清空作答状态，不会污染遗忘曲线
         if !correct { showHint = true }
+    }
+
+    /// 撤销本题作答，允许重新输入；此时复习记录尚未写入，无需回滚
+    func retryCurrent() {
+        guard currentIndex < session.items.count else { return }
+        session.items[currentIndex].userAnswer = ""
+        session.items[currentIndex].isCorrect = nil
+        showHint = false
+        showExample = false
+        lastError = nil
+        keyboardAnswer = ""
+    }
+
+    /// 本题定稿（下一题 / 跳过 / 完成）时写入遗忘曲线，每题只写一次
+    func commitCurrent() {
+        guard currentIndex < session.items.count,
+              !committed.contains(currentIndex) else { return }
+        guard let correct = session.items[currentIndex].isCorrect else { return }
+        ReviewStore.shared.record(word: currentWord, correct: correct)
+        committed.insert(currentIndex)
     }
 
     func skipCurrent() {
@@ -526,7 +574,6 @@ final class DictationViewModel: ObservableObject {
         if session.items[currentIndex].isCorrect == nil {
             session.items[currentIndex].userAnswer = ""
             session.items[currentIndex].isCorrect = false
-            ReviewStore.shared.record(word: currentWord, correct: false)
         }
         advance()
     }
@@ -536,6 +583,7 @@ final class DictationViewModel: ObservableObject {
     }
 
     func finish() {
+        commitCurrent()
         session.finishedAt = Date()
     }
 
@@ -544,6 +592,7 @@ final class DictationViewModel: ObservableObject {
     }
 
     private func advance() {
+        commitCurrent()
         if currentIndex + 1 < session.items.count {
             currentIndex += 1
             keyboardAnswer = ""
