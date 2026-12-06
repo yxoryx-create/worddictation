@@ -7,6 +7,9 @@ import Vision
 final class CanvasController: ObservableObject {
     weak var canvas: PKCanvasView?
 
+    /// 笔划数量变化需要驱动 SwiftUI 刷新（识别/清除按钮的可用状态）
+    @Published var strokeCount: Int = 0
+
     /// 当前画板内容转 UIImage（透明背景，仅笔画）
     func snapshot() -> UIImage? {
         guard let canvas = canvas else { return nil }
@@ -17,10 +20,15 @@ final class CanvasController: ObservableObject {
 
     func clear() {
         canvas?.drawing = PKDrawing()
+        strokeCount = 0
+    }
+
+    func syncStrokeCount() {
+        strokeCount = canvas?.drawing.strokes.count ?? 0
     }
 
     var isEmpty: Bool {
-        canvas?.drawing.strokes.isEmpty ?? true
+        strokeCount == 0
     }
 }
 
@@ -40,9 +48,18 @@ struct HandwritingCanvasView: View {
         VStack(spacing: 12) {
             CanvasRepresentable(controller: controller)
                 .frame(height: 240)
-                .background(Color(.systemBackground))
-                .clipShape(RoundedRectangle(cornerRadius: 12))
-                .overlay(RoundedRectangle(cornerRadius: 12).stroke(.gray.opacity(0.3)))
+                .contentShape(Rectangle())          // 让整块区域响应触摸
+                .allowsHitTesting(true)             // 确保画板能收到手指事件
+                .background(
+                    RoundedRectangle(cornerRadius: 12)
+                        .fill(Color(.systemBackground))
+                        .allowsHitTesting(false)    // 背景不拦截触摸
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12)
+                        .stroke(.gray.opacity(0.3))
+                        .allowsHitTesting(false)    // 边框不拦截触摸
+                )
 
             HStack(spacing: 12) {
                 Button {
@@ -116,11 +133,44 @@ struct CanvasRepresentable: UIViewRepresentable {
         canvas.isOpaque = false
         canvas.minimumZoomScale = 1
         canvas.maximumZoomScale = 1
+
+        // PKCanvasView 继承自 UIScrollView。嵌在 SwiftUI ScrollView 里时，
+        // 外层滚动手势会抢走手指触摸，导致画不出笔划。
+        // 关闭自身滚动 + 让绘制手势优先，确保手指触摸落到画板上。
+        canvas.isScrollEnabled = false
+        canvas.delegate = context.coordinator
+        canvas.drawingGestureRecognizer.delegate = context.coordinator
+
         controller.canvas = canvas
         return canvas
     }
 
     func updateUIView(_ uiView: PKCanvasView, context: Context) {
         // 无需更新；画板状态由用户操作维护
+    }
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(controller: controller)
+    }
+
+    final class Coordinator: NSObject, PKCanvasViewDelegate, UIGestureRecognizerDelegate {
+        private let controller: CanvasController
+
+        init(controller: CanvasController) {
+            self.controller = controller
+        }
+
+        /// 笔划变化时同步给 SwiftUI，刷新识别/清除按钮状态
+        func canvasViewDrawingDidChange(_ canvasView: PKCanvasView) {
+            DispatchQueue.main.async {
+                self.controller.syncStrokeCount()
+            }
+        }
+
+        /// 允许绘制手势与其他手势同时识别，避免外层 ScrollView 吞掉手指触摸
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                               shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+            return true
+        }
     }
 }
