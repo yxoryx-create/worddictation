@@ -159,7 +159,7 @@ struct HandwritingCanvasView: View {
                                   candidates: Binding<[String]>,
                                   isRecognizing: Binding<Bool>,
                                   errorMessage: Binding<String?>,
-                                  onSubmit: (String) -> Void) {
+                                  onSubmit: @escaping (String) -> Void) {
         let token = controller.beginRecognition()
         isRecognizing.wrappedValue = true
         DispatchQueue.global(qos: .userInitiated).async {
