@@ -78,6 +78,7 @@ final class SpeechService: NSObject, ObservableObject {
     /// - wordOnly：仅单词
     /// - wordAndMeaning：单词 + 中文释义
     /// - wordAndExample：单词 + 例句
+    /// - all：单词 + 中文释义 + 例句
     func speakByMode(word: Word, mode: QuizSession.SpeakMode) {
         stop()
 
@@ -91,6 +92,11 @@ final class SpeechService: NSObject, ObservableObject {
         case .wordAndExample:
             utterances = [make(word.spelling, lang: accent.rawValue),
                           make(word.example, lang: accent.rawValue)]
+        case .all:
+            var items = [make(word.spelling, lang: accent.rawValue)]
+            if !word.meaning.isEmpty { items.append(make(word.meaning, lang: "zh-CN")) }
+            if !word.example.isEmpty { items.append(make(word.example, lang: accent.rawValue)) }
+            utterances = items
         }
 
         for (i, u) in utterances.enumerated() {

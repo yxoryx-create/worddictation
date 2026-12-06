@@ -13,6 +13,7 @@ struct WordBook: Codable, Identifiable, Hashable {
     var createdAt: Date
 
     enum Level: String, Codable, CaseIterable {
+        case test      = "test"      // 测试词库（默认内置）
         case primary   = "primary"   // 小学
         case middle    = "middle"    // 初中
         case high      = "high"      // 高中
@@ -22,6 +23,7 @@ struct WordBook: Codable, Identifiable, Hashable {
 
         var displayName: String {
             switch self {
+            case .test:    return "测试"
             case .primary: return "小学"
             case .middle:  return "初中"
             case .high:    return "高中"
@@ -34,6 +36,7 @@ struct WordBook: Codable, Identifiable, Hashable {
         /// 词库在 Bundle 中的 JSON 文件名
         var bundledFileName: String? {
             switch self {
+            case .test:    return "test_words"
             case .primary: return "primary_words"
             case .middle:  return "middle_words"
             case .high:    return "high_words"

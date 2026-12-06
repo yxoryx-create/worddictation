@@ -1,0 +1,209 @@
+import SwiftUI
+import Foundation
+
+/// 全屏幻灯片：整屏展示单词 / 音标 / 词义 / 例句并朗读
+struct SlideshowView: View {
+
+    let words: [Word]
+
+    @State private var index: Int = 0
+    @State private var showWord: Bool
+    @State private var showPhonetic: Bool
+    @State private var showMeaning: Bool
+    @State private var showExample: Bool
+    @State private var speakEnabled: Bool
+    @State private var autoPlay: Bool
+    @State private var intervalSeconds: Int
+    @State private var timer: Timer? = nil
+
+    @EnvironmentObject var speech: SpeechService
+    @Environment(\.dismiss) private var dismiss
+
+    init(words: [Word],
+         showWord: Bool,
+         showPhonetic: Bool,
+         showMeaning: Bool,
+         showExample: Bool,
+         speakEnabled: Bool,
+         autoPlay: Bool,
+         intervalSeconds: Int) {
+        self.words = words
+        _showWord = State(initialValue: showWord)
+        _showPhonetic = State(initialValue: showPhonetic)
+        _showMeaning = State(initialValue: showMeaning)
+        _showExample = State(initialValue: showExample)
+        _speakEnabled = State(initialValue: speakEnabled)
+        _autoPlay = State(initialValue: autoPlay)
+        _intervalSeconds = State(initialValue: intervalSeconds)
+    }
+
+    private var currentWord: Word {
+        guard !words.isEmpty else { return Word(spelling: "", meaning: "") }
+        return words[min(max(index, 0), words.count - 1)]
+    }
+
+    /// 按当前显示内容决定朗读范围
+    private var speakMode: QuizSession.SpeakMode {
+        if showMeaning && showExample { return .all }
+        if showMeaning { return .wordAndMeaning }
+        if showExample { return .wordAndExample }
+        return .wordOnly
+    }
+
+    var body: some View {
+        ZStack {
+            LinearGradient(colors: [Color(.systemBackground), Color.blue.opacity(0.12)],
+                           startPoint: .top, endPoint: .bottom)
+                .ignoresSafeArea()
+
+            VStack(spacing: 16) {
+                toolbar
+                Spacer(minLength: 8)
+                contentCard
+                Spacer(minLength: 8)
+                controls
+                progressText
+            }
+            .padding()
+        }
+        .onAppear {
+            showCurrent()
+            scheduleNext()
+        }
+        .onDisappear {
+            speech.stop()
+            timer?.invalidate()
+            timer = nil
+        }
+        .onChange(of: index) { _ in
+            showCurrent()
+            scheduleNext()
+        }
+        .onChange(of: autoPlay) { _ in scheduleNext() }
+        .onChange(of: intervalSeconds) { _ in scheduleNext() }
+        .onChange(of: speakEnabled) { _ in showCurrent() }
+        .onChange(of: speakMode) { _ in showCurrent() }
+    }
+
+    // MARK: - 顶部工具栏
+
+    private var toolbar: some View {
+        HStack(spacing: 20) {
+            Button { dismiss() } label {
+                Image(systemName: "xmark.circle.fill").font(.title2)
+            }
+            Spacer()
+            Button { advance(-1) } label {
+                Image(systemName: "chevron.left.circle").font(.title2)
+            }
+            Button { autoPlay.toggle() } label {
+                Image(systemName: autoPlay ? "pause.circle.fill" : "play.circle.fill")
+                    .font(.title2)
+            }
+            Button { advance(1) } label {
+                Image(systemName: "chevron.right.circle").font(.title2)
+            }
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.blue)
+    }
+
+    // MARK: - 内容卡片
+
+    private var contentCard: some View {
+        VStack(spacing: 24) {
+            if showWord && !currentWord.spelling.isEmpty {
+                Text(currentWord.spelling)
+                    .font(.system(size: 64, weight: .bold, design: .rounded))
+                    .minimumScaleFactor(0.5)
+                    .lineLimit(1)
+            }
+            if showPhonetic && !currentWord.phonetic.isEmpty {
+                Text(currentWord.phonetic)
+                    .font(.title3)
+                    .foregroundStyle(.secondary)
+            }
+            if showMeaning && !currentWord.meaning.isEmpty {
+                Text("\(currentWord.partOfSpeech) \(currentWord.meaning)")
+                    .font(.title)
+                    .fontWeight(.semibold)
+            }
+            if showExample && !currentWord.example.isEmpty {
+                Text(currentWord.example)
+                    .font(.title3)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: 320)
+        .padding(32)
+        .background(Color(.secondarySystemBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 24))
+        .contentShape(Rectangle())
+        .onTapGesture { advance(1) }
+    }
+
+    // MARK: - 底部控制
+
+    private var controls: some View {
+        HStack(spacing: 10) {
+            PillToggle(title: "词", isOn: $showWord)
+            PillToggle(title: "音标", isOn: $showPhonetic)
+            PillToggle(title: "义", isOn: $showMeaning)
+            PillToggle(title: "例句", isOn: $showExample)
+            PillToggle(title: "朗读", isOn: $speakEnabled)
+            PillToggle(title: "自动", isOn: $autoPlay)
+        }
+    }
+
+    private var progressText: some View {
+        Text(words.isEmpty ? "无单词" : "第 \(index + 1) / \(words.count) 词\(autoPlay ? " · 每 \(intervalSeconds) 秒" : "")")
+            .font(.caption)
+            .foregroundStyle(.secondary)
+    }
+
+    // MARK: - 逻辑
+
+    private func showCurrent() {
+        if speakEnabled {
+            speech.speakByMode(word: currentWord, mode: speakMode)
+        } else {
+            speech.stop()
+        }
+    }
+
+    private func scheduleNext() {
+        timer?.invalidate()
+        timer = nil
+        guard autoPlay, words.count > 1 else { return }
+        timer = Timer.scheduledTimer(withTimeInterval: Double(intervalSeconds),
+                                     repeats: false) { _ in
+            DispatchQueue.main.async { advance(1) }
+        }
+    }
+
+    private func advance(_ delta: Int) {
+        guard !words.isEmpty else { return }
+        index = (index + delta + words.count) % words.count
+    }
+}
+
+// MARK: - 小组件
+
+private struct PillToggle: View {
+    let title: String
+    @Binding var isOn: Bool
+
+    var body: some View {
+        Button { isOn.toggle() } label {
+            Text(title)
+                .font(.caption.weight(.semibold))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .background(isOn ? Color.blue : Color.gray.opacity(0.18))
+                .foregroundStyle(isOn ? Color.white : Color.primary)
+                .clipShape(Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+}

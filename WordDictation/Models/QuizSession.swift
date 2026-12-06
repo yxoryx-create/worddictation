@@ -28,10 +28,21 @@ struct QuizSession: Codable, Identifiable {
     var speakMode: SpeakMode
 
     /// 朗读模式
-    enum SpeakMode: String, Codable {
+    enum SpeakMode: String, Codable, CaseIterable, Identifiable {
         case wordOnly     = "word_only"      // 只读单词
         case wordAndMeaning = "word_meaning" // 单词 + 中文释义
         case wordAndExample = "word_example" // 单词 + 例句
+        case all          = "all"            // 单词 + 词义 + 例句
+
+        var displayName: String {
+            switch self {
+            case .wordOnly:      return "仅单词"
+            case .wordAndMeaning: return "单词+词义"
+            case .wordAndExample: return "单词+例句"
+            case .all:           return "单词+词义+例句"
+            }
+        }
+        var id: String { rawValue }
     }
 
     init(bookId: UUID,

@@ -97,6 +97,29 @@ struct HomeView: View {
             .buttonStyle(.plain)
 
             NavigationLink {
+                SlideshowSetupView()
+            } label: {
+                HStack {
+                    Image(systemName: "rectangle.on.rectangle.angled")
+                        .font(.title3)
+                    VStack(alignment: .leading) {
+                        Text("幻灯片展示")
+                            .font(.body)
+                        Text("整屏学习 · 自动播放朗读")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .foregroundStyle(.tertiary)
+                }
+                .padding()
+                .background(Color(.secondarySystemBackground))
+                .clipShape(RoundedRectangle(cornerRadius: 14))
+            }
+            .buttonStyle(.plain)
+
+            NavigationLink {
                 ImportView()
             } label: {
                 HStack {

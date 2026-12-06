@@ -34,3 +34,8 @@ fastlane/test_output
 # Local environment
 .env
 .env.local
+
+# WorkBuddy local temp (installers, build logs, shared files)
+.installers/
+.buildlogs/
+.share/

@@ -21,6 +21,7 @@ struct WordBookSelectionView: View {
 
     enum RangeMode: String, CaseIterable, Identifiable {
         case all      = "全部"
+        case due      = "到期复习"
         case slice    = "指定范围"
         case random   = "随机抽取"
         var id: String { rawValue }
@@ -94,6 +95,14 @@ struct WordBookSelectionView: View {
                 Text("共 \(selectedBook?.count ?? 0) 词，全部听写")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+            case .due:
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("当前到期 \(ReviewStore.shared.dueCount(in: selectedBook?.words ?? [])) 词")
+                        .font(.caption)
+                    Text("答对的词按遗忘曲线安排下次出现，未到期的不参与")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
             case .slice:
                 Stepper("起始：\(rangeStart)", value: $rangeStart, in: 1...(selectedBook?.count ?? 1))
                 Stepper("结束：\(rangeEnd)", value: $rangeEnd, in: rangeStart...(selectedBook?.count ?? 1))
@@ -114,11 +123,11 @@ struct WordBookSelectionView: View {
         }
         Section("朗读内容") {
             Picker("朗读", selection: $speakMode) {
-                Text("仅单词").tag(QuizSession.SpeakMode.wordOnly)
-                Text("单词+词义").tag(QuizSession.SpeakMode.wordAndMeaning)
-                Text("单词+例句").tag(QuizSession.SpeakMode.wordAndExample)
+                ForEach(QuizSession.SpeakMode.allCases) { mode in
+                    Text(mode.displayName).tag(mode)
+                }
             }
-            .pickerStyle(.segmented)
+            .pickerStyle(.menu)
         }
     }
 
@@ -154,6 +163,7 @@ struct WordBookSelectionView: View {
     private func pickedWords(from book: WordBook) -> [Word]? {
         switch rangeMode {
         case .all:    return book.words
+        case .due:    return ReviewStore.shared.dueWords(from: book.words)
         case .slice:  return book.slice(from: rangeStart, to: rangeEnd)
         case .random: return book.random(randomCount)
         }

@@ -1,0 +1,14 @@
+[
+  {"spelling":"apple","phonetic":"/ˈæp.əl/","partOfSpeech":"n.","meaning":"苹果","example":"I eat an apple every day.","level":"test"},
+  {"spelling":"banana","phonetic":"/bəˈnɑː.nə/","partOfSpeech":"n.","meaning":"香蕉","example":"The monkey likes bananas.","level":"test"},
+  {"spelling":"beautiful","phonetic":"/ˈbjuː.tɪ.fəl/","partOfSpeech":"adj.","meaning":"美丽的","example":"She has a beautiful smile.","level":"test"},
+  {"spelling":"carefully","phonetic":"/ˈkeə.fəl.i/","partOfSpeech":"adv.","meaning":"仔细地","example":"Please read the sentence carefully.","level":"test"},
+  {"spelling":"decide","phonetic":"/dɪˈsaɪd/","partOfSpeech":"v.","meaning":"决定","example":"We decide to go to the park.","level":"test"},
+  {"spelling":"example","phonetic":"/ɪɡˈzɑːm.pəl/","partOfSpeech":"n.","meaning":"例子","example":"This is a good example.","level":"test"},
+  {"spelling":"family","phonetic":"/ˈfæm.əl.i/","partOfSpeech":"n.","meaning":"家庭","example":"My family is very happy.","level":"test"},
+  {"spelling":"garden","phonetic":"/ˈɡɑː.dən/","partOfSpeech":"n.","meaning":"花园","example":"There are flowers in the garden.","level":"test"},
+  {"spelling":"important","phonetic":"/ɪmˈpɔː.tənt/","partOfSpeech":"adj.","meaning":"重要的","example":"This is an important word.","level":"test"},
+  {"spelling":"remember","phonetic":"/rɪˈmem.bər/","partOfSpeech":"v.","meaning":"记住","example":"I remember your name.","level":"test"},
+  {"spelling":"sentence","phonetic":"/ˈsen.təns/","partOfSpeech":"n.","meaning":"句子","example":"Write a sentence with this word.","level":"test"},
+  {"spelling":"together","phonetic":"/təˈɡeð.ər/","partOfSpeech":"adv.","meaning":"一起","example":"We work together every day.","level":"test"}
+]

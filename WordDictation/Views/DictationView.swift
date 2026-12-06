@@ -231,6 +231,11 @@ struct DictationView: View {
                         Label("正确！", systemImage: "checkmark.seal.fill")
                             .font(.title2.bold())
                             .foregroundStyle(.green)
+                        if let next = ReviewStore.shared.nextText(for: vm.currentWord) {
+                            Text(next)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
                     } else {
                         VStack(spacing: 4) {
                             Label("错误", systemImage: "xmark.seal.fill")
@@ -393,6 +398,8 @@ final class DictationViewModel: ObservableObject {
                                     correctSpelling: currentWord.spelling)
         session.items[currentIndex].userAnswer = answer
         session.items[currentIndex].isCorrect = correct
+        // 遗忘曲线：按作答结果安排下次复习时间
+        ReviewStore.shared.record(word: currentWord, correct: correct)
         // 答错自动展示释义
         if !correct { showHint = true }
     }
@@ -402,6 +409,7 @@ final class DictationViewModel: ObservableObject {
         if session.items[currentIndex].isCorrect == nil {
             session.items[currentIndex].userAnswer = ""
             session.items[currentIndex].isCorrect = false
+            ReviewStore.shared.record(word: currentWord, correct: false)
         }
         advance()
     }

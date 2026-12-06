@@ -23,10 +23,8 @@ final class WordLibraryStore: ObservableObject {
     // MARK: - Public
 
     func reload() {
-        builtInBooks = WordBook.Level.allCases.compactMap { level -> WordBook? in
-            guard level != .custom else { return nil }
-            return loadBuiltIn(level: level)
-        }
+        // 默认只内置一个测试词库；其余分级词库按需自行 CSV 导入
+        builtInBooks = [WordBook.Level.test].compactMap { loadBuiltIn(level: $0) }
         customBooks = loadCustomBooks()
     }
 
@@ -49,7 +47,8 @@ final class WordLibraryStore: ObservableObject {
             return WordBook(name: level.displayName, level: level, words: [], isBuiltIn: true)
         }
 
-        let book = WordBook(name: "\(level.displayName)核心词",
+        let name = level == .test ? "测试词库" : "\(level.displayName)核心词"
+        let book = WordBook(name: name,
                             level: level,
                             words: words,
                             isBuiltIn: true)
