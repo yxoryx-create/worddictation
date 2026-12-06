@@ -51,20 +51,24 @@ struct SlideshowView: View {
     }
 
     var body: some View {
-        ZStack {
-            LinearGradient(colors: [Color(.systemBackground), Color.blue.opacity(0.12)],
-                           startPoint: .top, endPoint: .bottom)
-                .ignoresSafeArea()
+        GeometryReader { geo in
+            // 横屏可用高度很小：压缩间距、字号和卡片高度，避免上下被裁
+            let compact = geo.size.height < 500
+            ZStack {
+                LinearGradient(colors: [Color(.systemBackground), Color.blue.opacity(0.12)],
+                               startPoint: .top, endPoint: .bottom)
+                    .ignoresSafeArea()
 
-            VStack(spacing: 16) {
-                toolbar
-                Spacer(minLength: 8)
-                contentCard
-                Spacer(minLength: 8)
-                controls
-                progressText
+                VStack(spacing: compact ? 8 : 16) {
+                    toolbar
+                    if !compact { Spacer(minLength: 8) }
+                    contentCard(compact: compact)
+                    if !compact { Spacer(minLength: 8) }
+                    controls
+                    progressText
+                }
+                .padding(compact ? 12 : 16)
             }
-            .padding()
         }
         .onAppear {
             showCurrent()
@@ -110,35 +114,36 @@ struct SlideshowView: View {
 
     // MARK: - 内容卡片
 
-    private var contentCard: some View {
-        VStack(spacing: 24) {
+    private func contentCard(compact: Bool) -> some View {
+        VStack(spacing: compact ? 8 : 24) {
             if showWord && !currentWord.spelling.isEmpty {
                 Text(currentWord.spelling)
-                    .font(.system(size: 64, weight: .bold, design: .rounded))
-                    .minimumScaleFactor(0.5)
+                    .font(.system(size: compact ? 36 : 64, weight: .bold, design: .rounded))
+                    .minimumScaleFactor(0.4)
                     .lineLimit(1)
             }
             if showPhonetic && !currentWord.phonetic.isEmpty {
                 Text(currentWord.phonetic)
-                    .font(.title3)
+                    .font(compact ? .subheadline : .title3)
                     .foregroundStyle(.secondary)
             }
             if showMeaning && !currentWord.meaning.isEmpty {
                 Text("\(currentWord.partOfSpeech) \(currentWord.meaning)")
-                    .font(.title)
+                    .font(compact ? .headline : .title)
                     .fontWeight(.semibold)
             }
             if showExample && !currentWord.example.isEmpty {
                 Text(currentWord.example)
-                    .font(.title3)
+                    .font(compact ? .subheadline : .title3)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
+                    .lineLimit(compact ? 2 : nil)
             }
         }
-        .frame(maxWidth: .infinity, minHeight: 320)
-        .padding(32)
+        .frame(maxWidth: .infinity, minHeight: compact ? 0 : 320, maxHeight: .infinity)
+        .padding(compact ? 16 : 32)
         .background(Color(.secondarySystemBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 24))
+        .clipShape(RoundedRectangle(cornerRadius: compact ? 16 : 24))
         .contentShape(Rectangle())
         .onTapGesture { advance(1) }
     }

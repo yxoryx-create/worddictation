@@ -78,18 +78,24 @@ struct HandwritingCanvasView: View {
     var isLocked: Bool
     /// 换题时递增，用于清空画板
     var resetToken: Int
+    /// 画板高度：横屏会按可用高度收缩
+    var canvasHeight: CGFloat
+    /// 横屏紧凑模式：隐藏说明文字
+    var compact: Bool
     var onAutoSubmit: (String) -> Void
 
     @StateObject private var controller = CanvasController()
 
     var body: some View {
-        VStack(spacing: 12) {
-            Text("在下方画板手写单词，停笔后自动识别并提交")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+        VStack(spacing: compact ? 8 : 12) {
+            if !compact {
+                Text("在下方画板手写单词，停笔后自动识别并提交")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
 
             CanvasRepresentable(controller: controller, isEnabled: !isLocked)
-                .frame(height: 240)
+                .frame(height: canvasHeight)
                 .contentShape(Rectangle())
                 .allowsHitTesting(true)
                 .background(

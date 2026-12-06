@@ -29,6 +29,8 @@ struct DictationView: View {
     @State private var choices: [String] = []
 
     @State private var showResult = false
+    /// 答对后自动进入下一题的延时任务
+    @State private var autoAdvanceWork: DispatchWorkItem?
 
     init(book: WordBook,
          words: [Word],
@@ -47,13 +49,39 @@ struct DictationView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            progressBar
-            // 手写模式不能放进 ScrollView：外层滚动手势会吞掉手指触摸，画不出笔划
-            if inputMode == .handwriting {
-                content
-            } else {
-                ScrollView { content }
+        GeometryReader { geo in
+            // 横屏可用高度很小：改左右分栏，左列输入、右列题目信息与按钮
+            let landscape = geo.size.width > geo.size.height
+            VStack(spacing: 0) {
+                progressBar(compact: landscape)
+                if landscape {
+                    HStack(alignment: .top, spacing: 16) {
+                        // 左列：输入区（手写画板不能放进 ScrollView，否则吞掉触摸）
+                        VStack(spacing: 8) {
+                            inputArea(compact: true,
+                                      canvasHeight: max(110, geo.size.height - 170))
+                        }
+                        .frame(maxWidth: .infinity)
+
+                        // 右列：题目、朗读、反馈、操作
+                        VStack(spacing: 10) {
+                            questionHeader
+                            playButton
+                            feedbackArea
+                            Spacer(minLength: 0)
+                            actionButtons
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                    .padding(12)
+                } else if inputMode == .handwriting {
+                    // 竖屏手写：不进 ScrollView，避免手势冲突
+                    portraitContent(compact: false, canvasHeight: 240)
+                } else {
+                    ScrollView {
+                        portraitContent(compact: false, canvasHeight: 240)
+                    }
+                }
             }
         }
         .navigationTitle("听写中")
@@ -66,34 +94,44 @@ struct DictationView: View {
             }
         }
         .onAppear { generateChoices(); speakCurrent() }
-        .onDisappear { speech.stop() }
+        .onDisappear {
+            speech.stop()
+            autoAdvanceWork?.cancel()
+            autoAdvanceWork = nil
+        }
         .navigationDestination(isPresented: $showResult) {
             ResultView(session: vm.session)
         }
     }
 
     @ViewBuilder
-    private var content: some View {
-        VStack(spacing: 20) {
+    private func portraitContent(compact: Bool, canvasHeight: CGFloat) -> some View {
+        VStack(spacing: compact ? 10 : 20) {
             questionHeader
             playButton
-            if inputMode == .keyboard {
-                keyboardInput
-            } else if inputMode == .multipleChoice {
-                multipleChoiceInput
-            } else {
-                handwritingInput
-            }
+            inputArea(compact: compact, canvasHeight: canvasHeight)
             feedbackArea
             actionButtons
         }
-        .padding()
+        .padding(compact ? 12 : 16)
+    }
+
+    /// 输入区：按输入方式分发（横竖屏共用）
+    @ViewBuilder
+    private func inputArea(compact: Bool, canvasHeight: CGFloat) -> some View {
+        if inputMode == .keyboard {
+            keyboardInput
+        } else if inputMode == .multipleChoice {
+            multipleChoiceInput
+        } else {
+            handwritingInput(canvasHeight: canvasHeight, compact: compact)
+        }
     }
 
     // MARK: - 进度条
 
-    private var progressBar: some View {
-        VStack(spacing: 4) {
+    private func progressBar(compact: Bool) -> some View {
+        VStack(spacing: compact ? 2 : 4) {
             ProgressView(value: Double(vm.answered), total: Double(max(vm.total, 1)))
                 .tint(.blue)
             HStack {
@@ -105,7 +143,7 @@ struct DictationView: View {
                     .foregroundStyle(.secondary)
             }
             .padding(.horizontal)
-            .padding(.bottom, 6)
+            .padding(.bottom, compact ? 2 : 6)
         }
         .background(Color(.systemBackground))
     }
@@ -209,15 +247,17 @@ struct DictationView: View {
 
     // MARK: - 手写输入
 
-    private var handwritingInput: some View {
-        VStack(spacing: 12) {
+    private func handwritingInput(canvasHeight: CGFloat, compact: Bool) -> some View {
+        VStack(spacing: compact ? 8 : 12) {
             HandwritingCanvasView(
                 recognizedText: $recognizedText,
                 candidates: $candidates,
                 isRecognizing: $isRecognizing,
                 errorMessage: $vm.lastError,
                 isLocked: vm.currentItem.isCorrect != nil,
-                resetToken: canvasResetToken
+                resetToken: canvasResetToken,
+                canvasHeight: canvasHeight,
+                compact: compact
             ) { text in
                 submitHandwriting(text: text)
             }
@@ -374,18 +414,35 @@ struct DictationView: View {
         selectedChoice = text
         // 中文释义不走英文拼写判分，直接按是否等于标准释义判定
         vm.submit(answer: text, forcedCorrect: text == vm.currentWord.meaning)
+        scheduleAutoAdvanceIfCorrect()
     }
 
     private func submitKeyboard() {
         guard !vm.keyboardAnswer.isEmpty else { return }
         vm.submit(answer: vm.keyboardAnswer)
+        scheduleAutoAdvanceIfCorrect()
     }
 
     private func submitHandwriting(text: String) {
         vm.submit(answer: text)
+        scheduleAutoAdvanceIfCorrect()
+    }
+
+    /// 答对后短暂停留展示反馈，再自动进入下一题；答错则停留供查看正确答案
+    private func scheduleAutoAdvanceIfCorrect() {
+        guard vm.currentItem.isCorrect == true, !vm.isFinished else { return }
+        autoAdvanceWork?.cancel()
+        let work = DispatchWorkItem {
+            self.autoAdvanceWork = nil
+            self.nextOrFinish()
+        }
+        autoAdvanceWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.9, execute: work)
     }
 
     private func resetInput() {
+        autoAdvanceWork?.cancel()
+        autoAdvanceWork = nil
         vm.keyboardAnswer = ""
         recognizedText = ""
         candidates = []
