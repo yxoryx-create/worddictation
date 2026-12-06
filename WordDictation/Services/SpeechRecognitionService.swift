@@ -61,7 +61,7 @@ final class SpeechRecognitionService: ObservableObject {
         switch session.recordPermission {
         case .granted:
             completion(true)
-        case .denied, .restricted:
+        case .denied:
             errorMessage = "麦克风未授权，请在系统设置中允许。"
             completion(false)
         case .undetermined:
@@ -97,7 +97,7 @@ final class SpeechRecognitionService: ObservableObject {
             try audioSession.setActive(true, options: .notifyOthersOnDeactivation)
         } catch {
             errorMessage = "无法启动录音：\(error.localizedDescription)"
-            onResult = nil
+            self.onResult = nil
             return
         }
 
@@ -111,7 +111,7 @@ final class SpeechRecognitionService: ObservableObject {
         guard recordingFormat.sampleRate > 0 else {
             errorMessage = "无法读取麦克风音频格式。"
             cleanup()
-            onResult = nil
+            self.onResult = nil
             return
         }
 
@@ -148,7 +148,7 @@ final class SpeechRecognitionService: ObservableObject {
         } catch {
             errorMessage = "无法开始录音：\(error.localizedDescription)"
             cleanup()
-            onResult = nil
+            self.onResult = nil
         }
     }
 
