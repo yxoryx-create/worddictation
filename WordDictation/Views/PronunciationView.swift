@@ -77,7 +77,7 @@ struct PronunciationView: View {
             }
             .foregroundStyle(.red)
         )
-        .onChange(of: viewModel.isCorrect) { _, newValue in
+        .onChange(of: viewModel.isCorrect) { newValue in
             if newValue == true { scheduleAutoAdvance() }
         }
         .onDisappear {
