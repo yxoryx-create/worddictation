@@ -5,6 +5,7 @@ struct ResultView: View {
 
     @EnvironmentObject var libraryStore: WordLibraryStore
     @EnvironmentObject var historyStore: HistoryStore
+    @EnvironmentObject var settings: SettingsStore
     @Environment(\.dismiss) private var dismiss
 
     let session: QuizSession
@@ -28,6 +29,7 @@ struct ResultView: View {
         .navigationTitle("听写结果")
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(true)
+        .toolbar(.hidden, for: .tabBar)
         .navigationDestination(isPresented: $showRetry) {
             if !retryWords.isEmpty {
                 DictationView(book: WordBook(name: "错题重练",
@@ -170,17 +172,31 @@ struct ResultView: View {
     private var actionSection: some View {
         VStack(spacing: 12) {
             Button {
+                // 下一轮：新词 + 到期复习词（按当前每日新词数设置）
+                if let book = libraryStore.book(by: session.bookId) {
+                    retryWords = ReviewStore.shared.dailyPlan(from: book.words,
+                                                               newCount: settings.dailyNewWordCount)
+                    showRetry = true
+                }
+            } label: {
+                Label("进入下一轮（新词 + 复习）", systemImage: "arrow.right.circle.fill")
+                    .frame(maxWidth: .infinity)
+                    .padding()
+            }
+            .buttonStyle(.borderedProminent)
+
+            Button {
                 // 再来一组：用同一词库重新随机
                 if let book = libraryStore.book(by: session.bookId) {
                     retryWords = book.words.shuffled()
                     showRetry = true
                 }
             } label: {
-                Label("再来一组", systemImage: "shuffle")
+                Label("再来一组（全词库随机）", systemImage: "shuffle")
                     .frame(maxWidth: .infinity)
                     .padding()
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.bordered)
 
             Button {
                 dismiss()

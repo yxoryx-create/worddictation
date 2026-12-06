@@ -7,19 +7,21 @@ import SwiftUI
 struct WordBookSelectionView: View {
 
     @EnvironmentObject var libraryStore: WordLibraryStore
+    @EnvironmentObject var settings: SettingsStore
 
     var preselectedBook: WordBook?
 
     @State private var selectedBookId: UUID?
-    @State private var rangeMode: RangeMode = .all
+    @State private var rangeMode: RangeMode = .daily
     @State private var rangeStart: Int = 1
     @State private var rangeEnd: Int = 20
     @State private var randomCount: Int = 10
-    @State private var inputMode: QuizItem.InputMode = .keyboard
+    @State private var inputMode: QuizItem.InputMode = .handwriting
     @State private var speakMode: QuizSession.SpeakMode = .wordOnly
     @State private var showStartSheet = false
 
     enum RangeMode: String, CaseIterable, Identifiable {
+        case daily    = "每日计划"
         case all      = "全部"
         case due      = "到期复习"
         case slice    = "指定范围"
@@ -46,6 +48,7 @@ struct WordBookSelectionView: View {
         }
         .navigationTitle("听写设置")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.hidden, for: .tabBar)
         .onAppear { setupDefaults() }
         .navigationDestination(isPresented: $showStartSheet) {
             if let book = selectedBook, let words = pickedWords(from: book) {
@@ -91,6 +94,17 @@ struct WordBookSelectionView: View {
             .pickerStyle(.segmented)
 
             switch rangeMode {
+            case .daily:
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("今日：\(settings.dailyNewWordCount) 个新词 + 到期复习词")
+                        .font(.caption)
+                    Text("新词 \(newWordCount(in: selectedBook)) 个 · 待复习 \(ReviewStore.shared.dueCount(in: selectedBook?.words ?? [])) 个，共 \(dailyPlanCount()) 题")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                    Text("每日新词数量可在「设置」中调整")
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                }
             case .all:
                 Text("共 \(selectedBook?.count ?? 0) 词，全部听写")
                     .font(.caption)
@@ -154,6 +168,8 @@ struct WordBookSelectionView: View {
         if selectedBookId == nil {
             selectedBookId = preselectedBook?.id ?? libraryStore.allBooks.first?.id
         }
+        // 默认输入方式取自全局设置（默认手写）
+        inputMode = settings.inputMode
         if let book = selectedBook {
             if rangeEnd > book.count { rangeEnd = min(20, book.count) }
             if rangeStart > book.count { rangeStart = 1 }
@@ -161,8 +177,21 @@ struct WordBookSelectionView: View {
         }
     }
 
+    private func newWordCount(in book: WordBook?) -> Int {
+        guard let book = book else { return 0 }
+        return book.words.filter { ReviewStore.shared.isNew($0) }.count
+    }
+
+    private func dailyPlanCount() -> Int {
+        guard let book = selectedBook else { return 0 }
+        return ReviewStore.shared.dailyPlan(from: book.words,
+                                            newCount: settings.dailyNewWordCount).count
+    }
+
     private func pickedWords(from book: WordBook) -> [Word]? {
         switch rangeMode {
+        case .daily:  return ReviewStore.shared.dailyPlan(from: book.words,
+                                                          newCount: settings.dailyNewWordCount)
         case .all:    return book.words
         case .due:    return ReviewStore.shared.dueWords(from: book.words)
         case .slice:  return book.slice(from: rangeStart, to: rangeEnd)
@@ -177,4 +206,5 @@ struct WordBookSelectionView: View {
     }
     .environmentObject(WordLibraryStore.shared)
     .environmentObject(SpeechService.shared)
+    .environmentObject(SettingsStore.shared)
 }

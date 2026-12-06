@@ -87,6 +87,7 @@ struct DictationView: View {
         .navigationTitle("听写中")
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(true)
+        .toolbar(.hidden, for: .tabBar)
         .toolbar {
             ToolbarItem(placement: .navigationBarLeading) {
                 Button("退出") { dismiss() }

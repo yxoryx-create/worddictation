@@ -6,6 +6,7 @@ struct WordDictationApp: App {
     @StateObject private var libraryStore = WordLibraryStore.shared
     @StateObject private var historyStore = HistoryStore.shared
     @StateObject private var speech = SpeechService.shared
+    @StateObject private var settings = SettingsStore.shared
 
     init() {
         // 首次启动时让库加载就绪（reload 已在 init 内调用）
@@ -17,6 +18,7 @@ struct WordDictationApp: App {
                 .environmentObject(libraryStore)
                 .environmentObject(historyStore)
                 .environmentObject(speech)
+                .environmentObject(settings)
         }
     }
 }

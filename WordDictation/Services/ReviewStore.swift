@@ -83,10 +83,24 @@ final class ReviewStore: ObservableObject {
         save()
     }
 
+    /// 是否从未学过（复习记录里没有该词）
+    func isNew(_ word: Word) -> Bool {
+        reviews[Self.normalizedKey(word.spelling)] == nil
+    }
+
     /// 该词是否到期（没学过 = 到期）
     func isDue(_ word: Word) -> Bool {
         guard let r = reviews[Self.normalizedKey(word.spelling)] else { return true }
         return r.dueAt <= Date()
+    }
+
+    /// 生成“今日计划”：最多 newCount 个新词 + 所有到期复习词
+    /// - 新词按词库原顺序取前 newCount 个，复习词按到期时间从早到晚
+    /// - 新词不足时用已到期复习词补齐到 newCount（避免首日词库小导致题量过少）
+    func dailyPlan(from words: [Word], newCount: Int) -> [Word] {
+        let fresh = words.filter { isNew($0) }
+        let review = dueWords(from: words.filter { !isNew($0) })
+        return Array(fresh.prefix(max(0, newCount))) + review
     }
 
     /// 从词库中取出所有到期词，按到期时间从早到晚

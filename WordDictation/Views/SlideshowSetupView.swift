@@ -83,6 +83,7 @@ struct SlideshowSetupView: View {
         }
         .navigationTitle("幻灯片展示")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.hidden, for: .tabBar)
         .onAppear { setupDefaults() }
         .fullScreenCover(isPresented: $showSlideshow) {
             SlideshowView(words: words,

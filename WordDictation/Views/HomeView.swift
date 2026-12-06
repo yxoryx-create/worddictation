@@ -193,4 +193,5 @@ struct HomeView: View {
     .environmentObject(WordLibraryStore.shared)
     .environmentObject(HistoryStore.shared)
     .environmentObject(SpeechService.shared)
+    .environmentObject(SettingsStore.shared)
 }

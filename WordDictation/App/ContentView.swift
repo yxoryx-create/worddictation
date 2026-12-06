@@ -35,7 +35,8 @@ struct ContentView: View {
 
 #Preview {
     ContentView()
-        .environmentObject(WordLibraryStore.shared)
-        .environmentObject(HistoryStore.shared)
-        .environmentObject(SpeechService.shared)
+    .environmentObject(WordLibraryStore.shared)
+    .environmentObject(HistoryStore.shared)
+    .environmentObject(SpeechService.shared)
+    .environmentObject(SettingsStore.shared)
 }

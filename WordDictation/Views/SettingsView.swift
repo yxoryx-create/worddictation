@@ -5,9 +5,25 @@ struct SettingsView: View {
 
     @EnvironmentObject var speech: SpeechService
     @EnvironmentObject var libraryStore: WordLibraryStore
+    @EnvironmentObject var settings: SettingsStore
 
     var body: some View {
         Form {
+            Section("每日听写") {
+                Stepper("每日新词：\(settings.dailyNewWordCount) 个",
+                        value: $settings.dailyNewWordCount,
+                        in: 1...200)
+                Text("当天听写 = 新词数 + 遗忘曲线到期复习词。完成后可继续下一轮。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+
+                Picker("默认输入方式", selection: settings.inputModeBinding) {
+                    Text("手写识别").tag(QuizItem.InputMode.handwriting)
+                    Text("键盘输入").tag(QuizItem.InputMode.keyboard)
+                    Text("选择题").tag(QuizItem.InputMode.multipleChoice)
+                }
+            }
+
             Section("朗读") {
                 Picker("发音", selection: $speech.accent) {
                     ForEach(SpeechService.Accent.allCases) { a in

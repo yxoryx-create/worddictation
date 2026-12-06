@@ -84,6 +84,7 @@ struct ImportView: View {
         }
         .navigationTitle("导入词库")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.hidden, for: .tabBar)
         .fileImporter(
             isPresented: $showPicker,
             allowedContentTypes: [.commaSeparatedText, .text, .plainText, .data],
