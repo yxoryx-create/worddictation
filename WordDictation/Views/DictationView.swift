@@ -4,7 +4,7 @@ import SwiftUI
 ///
 /// 支持两种输入：
 /// - keyboard：TextField 直接输入
-/// - handwriting：PencilKit 画板 + Vision OCR 识别（识别逻辑在 HandwritingCanvasView 内部）
+/// - handwriting：自绘 UIKit 画板 + Vision OCR 识别（识别逻辑在 HandwritingCanvasView 内部）
 struct DictationView: View {
 
     @EnvironmentObject var speech: SpeechService
@@ -47,21 +47,11 @@ struct DictationView: View {
     var body: some View {
         VStack(spacing: 0) {
             progressBar
-            ScrollView {
-                VStack(spacing: 20) {
-                    questionHeader
-                    playButton
-                    if inputMode == .keyboard {
-                        keyboardInput
-                    } else if inputMode == .multipleChoice {
-                        multipleChoiceInput
-                    } else {
-                        handwritingInput
-                    }
-                    feedbackArea
-                    actionButtons
-                }
-                .padding()
+            // 手写模式不能放进 ScrollView：外层滚动手势会吞掉手指触摸，画不出笔划
+            if inputMode == .handwriting {
+                content
+            } else {
+                ScrollView { content }
             }
         }
         .navigationTitle("听写中")
@@ -78,6 +68,24 @@ struct DictationView: View {
         .navigationDestination(isPresented: $showResult) {
             ResultView(session: vm.session)
         }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        VStack(spacing: 20) {
+            questionHeader
+            playButton
+            if inputMode == .keyboard {
+                keyboardInput
+            } else if inputMode == .multipleChoice {
+                multipleChoiceInput
+            } else {
+                handwritingInput
+            }
+            feedbackArea
+            actionButtons
+        }
+        .padding()
     }
 
     // MARK: - 进度条

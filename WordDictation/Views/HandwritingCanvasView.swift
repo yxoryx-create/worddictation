@@ -1,30 +1,27 @@
 import SwiftUI
-import PencilKit
 import UIKit
 import Vision
 
-/// 画板控制器：持有 PKCanvasView 引用，提供 snapshot / clear
+/// 画板控制器：持有自绘画板引用，提供 snapshot / clear
 final class CanvasController: ObservableObject {
-    weak var canvas: PKCanvasView?
+    weak var canvas: DrawingCanvasView?
 
     /// 笔划数量变化需要驱动 SwiftUI 刷新（识别/清除按钮的可用状态）
     @Published var strokeCount: Int = 0
 
-    /// 当前画板内容转 UIImage（透明背景，仅笔画）
+    /// 当前画板内容转 UIImage（白底黑字，适合 Vision OCR）
     func snapshot() -> UIImage? {
         guard let canvas = canvas else { return nil }
-        let drawing = canvas.drawing
-        guard !drawing.strokes.isEmpty else { return nil }
-        return drawing.image(from: canvas.bounds, scale: UIScreen.main.scale)
+        return canvas.snapshotImage()
     }
 
     func clear() {
-        canvas?.drawing = PKDrawing()
+        canvas?.clearDrawing()
         strokeCount = 0
     }
 
     func syncStrokeCount() {
-        strokeCount = canvas?.drawing.strokes.count ?? 0
+        strokeCount = canvas?.strokeCount ?? 0
     }
 
     var isEmpty: Bool {
@@ -32,9 +29,11 @@ final class CanvasController: ObservableObject {
     }
 }
 
-/// 手写画板：PencilKit 画板 + Vision 识别 一体化视图
+/// 手写画板：自绘 UIKit 画板 + Vision 识别 一体化视图
 ///
-/// 自包含：画板 + 识别按钮 + 清除按钮，识别结果通过 Binding 回填父视图
+/// 不再使用 PencilKit：
+/// - PKCanvasView 是 UIScrollView 子类，嵌在 SwiftUI ScrollView 里会抢手指触摸
+/// - 自绘 UIView 直接用 touchesBegan/Moved，手指一定写入，且不受 PencilKit 手势代理影响
 struct HandwritingCanvasView: View {
 
     @Binding var recognizedText: String
@@ -48,17 +47,17 @@ struct HandwritingCanvasView: View {
         VStack(spacing: 12) {
             CanvasRepresentable(controller: controller)
                 .frame(height: 240)
-                .contentShape(Rectangle())          // 让整块区域响应触摸
-                .allowsHitTesting(true)             // 确保画板能收到手指事件
+                .contentShape(Rectangle())
+                .allowsHitTesting(true)
                 .background(
                     RoundedRectangle(cornerRadius: 12)
                         .fill(Color(.systemBackground))
-                        .allowsHitTesting(false)    // 背景不拦截触摸
+                        .allowsHitTesting(false)
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: 12)
                         .stroke(.gray.opacity(0.3))
-                        .allowsHitTesting(false)    // 边框不拦截触摸
+                        .allowsHitTesting(false)
                 )
 
             HStack(spacing: 12) {
@@ -121,56 +120,135 @@ struct HandwritingCanvasView: View {
     }
 }
 
-/// UIViewRepresentable：包装 PKCanvasView
+/// UIViewRepresentable：包装自绘画板
 struct CanvasRepresentable: UIViewRepresentable {
     @ObservedObject var controller: CanvasController
 
-    func makeUIView(context: Context) -> PKCanvasView {
-        let canvas = PKCanvasView()
-        canvas.drawingPolicy = .anyInput        // 手指 + Apple Pencil 都能写
-        canvas.tool = PKInkingTool(.pen, color: .label, width: 8)
-        canvas.backgroundColor = UIColor.systemBackground
-        canvas.isOpaque = false
-        canvas.minimumZoomScale = 1
-        canvas.maximumZoomScale = 1
-
-        // PKCanvasView 继承自 UIScrollView。嵌在 SwiftUI ScrollView 里时，
-        // 外层滚动手势会抢走手指触摸，导致画不出笔划。
-        // 关闭自身滚动 + 让绘制手势优先，确保手指触摸落到画板上。
-        canvas.isScrollEnabled = false
-        canvas.delegate = context.coordinator
-        canvas.drawingGestureRecognizer.delegate = context.coordinator
-
+    func makeUIView(context: Context) -> DrawingCanvasView {
+        let canvas = DrawingCanvasView()
+        canvas.onStrokeCountChanged = { [weak controller] count in
+            DispatchQueue.main.async {
+                controller?.strokeCount = count
+            }
+        }
         controller.canvas = canvas
         return canvas
     }
 
-    func updateUIView(_ uiView: PKCanvasView, context: Context) {
-        // 无需更新；画板状态由用户操作维护
+    func updateUIView(_ uiView: DrawingCanvasView, context: Context) {
+        // 画板状态由用户操作维护，无需同步
+    }
+}
+
+/// 纯 UIKit 手写画板：直接接收手指触摸，不依赖 PencilKit
+final class DrawingCanvasView: UIView {
+
+    private var strokes: [[CGPoint]] = []
+    private var currentStroke: [CGPoint] = []
+
+    var onStrokeCountChanged: ((Int) -> Void)?
+
+    var strokeCount: Int {
+        strokes.count
     }
 
-    func makeCoordinator() -> Coordinator {
-        Coordinator(controller: controller)
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        commonInit()
     }
 
-    final class Coordinator: NSObject, PKCanvasViewDelegate, UIGestureRecognizerDelegate {
-        private let controller: CanvasController
+    required init?(coder: NSCoder) {
+        super.init(coder: coder)
+        commonInit()
+    }
 
-        init(controller: CanvasController) {
-            self.controller = controller
-        }
+    private func commonInit() {
+        backgroundColor = UIColor.systemBackground
+        isOpaque = true
+        isMultipleTouchEnabled = false
+        isUserInteractionEnabled = true
+        contentMode = .redraw
+    }
 
-        /// 笔划变化时同步给 SwiftUI，刷新识别/清除按钮状态
-        func canvasViewDrawingDidChange(_ canvasView: PKCanvasView) {
-            DispatchQueue.main.async {
-                self.controller.syncStrokeCount()
+    // MARK: - 触摸绘制
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard let point = touches.first?.location(in: self) else { return }
+        currentStroke = [point]
+        setNeedsDisplay()
+    }
+
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard let point = touches.first?.location(in: self),
+              !currentStroke.isEmpty else { return }
+        currentStroke.append(point)
+        setNeedsDisplay()
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+        finishStroke()
+    }
+
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+        finishStroke()
+    }
+
+    private func finishStroke() {
+        guard !currentStroke.isEmpty else { return }
+        strokes.append(currentStroke)
+        currentStroke = []
+        onStrokeCountChanged?(strokes.count)
+        setNeedsDisplay()
+    }
+
+    // MARK: - 绘制与导出
+
+    override func draw(_ rect: CGRect) {
+        super.draw(rect)
+        UIColor.systemBackground.setFill()
+        UIRectFill(rect)
+        paintStrokes()
+    }
+
+    private func paintStrokes() {
+        let path = UIBezierPath()
+        path.lineWidth = 7
+        path.lineCapStyle = .round
+        path.lineJoinStyle = .round
+
+        let all = strokes + (currentStroke.isEmpty ? [] : [currentStroke])
+        for stroke in all {
+            guard let first = stroke.first else { continue }
+            path.move(to: first)
+            if stroke.count == 1 {
+                path.addLine(to: first) // 点一下也留痕
+            } else {
+                for point in stroke.dropFirst() {
+                    path.addLine(to: point)
+                }
             }
         }
 
-        /// 允许绘制手势与其他手势同时识别，避免外层 ScrollView 吞掉手指触摸
-        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
-                               shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
-            return true
+        UIColor.label.setStroke()
+        path.stroke()
+    }
+
+    func clearDrawing() {
+        strokes.removeAll()
+        currentStroke = []
+        onStrokeCountChanged?(0)
+        setNeedsDisplay()
+    }
+
+    func snapshotImage() -> UIImage? {
+        guard !strokes.isEmpty || !currentStroke.isEmpty else { return nil }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = UIScreen.main.scale
+        format.opaque = true
+        return UIGraphicsImageRenderer(bounds: bounds, format: format).image { _ in
+            UIColor.systemBackground.setFill()
+            UIRectFill(bounds)
+            paintStrokes()
         }
     }
 }
