@@ -6,6 +6,8 @@ struct HomeView: View {
     @EnvironmentObject var libraryStore: WordLibraryStore
     @EnvironmentObject var historyStore: HistoryStore
 
+    @State private var bookToDelete: WordBook?
+
     var body: some View {
         ScrollView {
             VStack(spacing: 20) {
@@ -18,6 +20,26 @@ struct HomeView: View {
         }
         .navigationTitle("单词听写")
         .navigationBarTitleDisplayMode(.large)
+        .confirmationDialog(
+            "删除词库",
+            isPresented: Binding(
+                get: { bookToDelete != nil },
+                set: { if !$0 { bookToDelete = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            Button("删除", role: .destructive) {
+                if let book = bookToDelete { libraryStore.deleteBook(book) }
+                bookToDelete = nil
+            }
+            Button("取消", role: .cancel) { bookToDelete = nil }
+        } message: {
+            if let book = bookToDelete {
+                Text(book.isBuiltIn
+                     ? "内置词库将从列表移除，可点「恢复内置」找回。"
+                     : "自定义词库文件将从设备删除，此操作不可恢复。")
+            }
+        }
     }
 
     // MARK: - 头部欢迎卡
@@ -97,6 +119,29 @@ struct HomeView: View {
             .buttonStyle(.plain)
 
             NavigationLink {
+                PronunciationSetupView()
+            } label: {
+                HStack {
+                    Image(systemName: "mic.fill")
+                        .font(.title3)
+                    VStack(alignment: .leading) {
+                        Text("发音跟读")
+                            .font(.body.weight(.semibold))
+                        Text("看中文读英文 · 语音识别匹配")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .foregroundStyle(.tertiary)
+                }
+                .padding()
+                .background(Color(.secondarySystemBackground))
+                .clipShape(RoundedRectangle(cornerRadius: 14))
+            }
+            .buttonStyle(.plain)
+
+            NavigationLink {
                 SlideshowSetupView()
             } label: {
                 HStack {
@@ -143,15 +188,49 @@ struct HomeView: View {
 
     private var librarySection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("词库")
-                .font(.headline)
-            ForEach(libraryStore.allBooks) { book in
-                NavigationLink {
-                    WordBookSelectionView(preselectedBook: book)
-                } label: {
-                    bookRow(book)
+            HStack {
+                Text("词库")
+                    .font(.headline)
+                Spacer()
+                if libraryStore.hasHiddenBuiltInBooks {
+                    Button {
+                        libraryStore.restoreBuiltInBooks()
+                    } label: {
+                        Label("恢复内置", systemImage: "arrow.uturn.backward")
+                            .font(.caption)
+                    }
+                    .buttonStyle(.borderless)
                 }
-                .buttonStyle(.plain)
+            }
+
+            ForEach(libraryStore.allBooks) { book in
+                HStack(spacing: 8) {
+                    NavigationLink {
+                        WordBookSelectionView(preselectedBook: book)
+                    } label: {
+                        bookRow(book)
+                    }
+                    .buttonStyle(.plain)
+
+                    Button {
+                        bookToDelete = book
+                    } label: {
+                        Image(systemName: "trash")
+                            .font(.subheadline)
+                            .foregroundStyle(.red)
+                            .padding(10)
+                            .background(Color.red.opacity(0.08))
+                            .clipShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("删除\(book.name)")
+                }
+            }
+
+            if libraryStore.allBooks.isEmpty {
+                Text("词库已全部删除，可恢复内置词库或导入自定义词库。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
         }
     }
@@ -177,8 +256,6 @@ struct HomeView: View {
                 .foregroundStyle(.secondary)
             }
             Spacer()
-            Image(systemName: "chevron.right")
-                .foregroundStyle(.tertiary)
         }
         .padding()
         .background(Color(.secondarySystemBackground))

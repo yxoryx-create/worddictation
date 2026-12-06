@@ -1,11 +1,13 @@
 import SwiftUI
 
-/// 设置：发音、语速、关于
+/// 设置：发音、语速、词库管理、关于
 struct SettingsView: View {
 
     @EnvironmentObject var speech: SpeechService
     @EnvironmentObject var libraryStore: WordLibraryStore
     @EnvironmentObject var settings: SettingsStore
+
+    @State private var bookToDelete: WordBook?
 
     var body: some View {
         Form {
@@ -54,11 +56,19 @@ struct SettingsView: View {
             }
 
             Section("词库管理") {
-                ForEach(libraryStore.customBooks) { book in
+                if libraryStore.hasHiddenBuiltInBooks {
+                    Button {
+                        libraryStore.restoreBuiltInBooks()
+                    } label: {
+                        Label("恢复内置词库", systemImage: "arrow.uturn.backward")
+                    }
+                }
+
+                ForEach(libraryStore.allBooks) { book in
                     HStack {
-                        VStack(alignment: .leading) {
+                        VStack(alignment: .leading, spacing: 2) {
                             Text(book.name).font(.body)
-                            Text("\(book.count) 词 · \(dateLabel(book.createdAt))")
+                            Text("\(book.count) 词 · \(book.isBuiltIn ? "内置" : "自定义") · \(dateLabel(book.createdAt))")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
@@ -66,33 +76,56 @@ struct SettingsView: View {
                     }
                     .swipeActions {
                         Button(role: .destructive) {
-                            libraryStore.deleteCustomBook(book)
+                            bookToDelete = book
                         } label: {
                             Label("删除", systemImage: "trash")
                         }
                     }
                 }
-                if libraryStore.customBooks.isEmpty {
-                    Text("尚无自定义词库")
+                if libraryStore.allBooks.isEmpty {
+                    Text("词库已全部删除，可恢复内置或导入自定义词库。")
                         .foregroundStyle(.secondary)
                         .font(.caption)
                 }
+                Text("左滑词库可删除。内置词库删除后可恢复；自定义词库删除后不可恢复。")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
             }
 
             Section("关于") {
                 LabeledContent("应用名称", value: "单词听写")
                 LabeledContent("版本", value: "1.0.0")
-                LabeledContent("技术栈", value: "SwiftUI + AVSpeech + Vision + 自绘画板")
+                LabeledContent("技术栈", value: "SwiftUI + AVSpeech + Speech + Vision + 自绘画板")
             }
 
             Section("说明") {
-                Text("本应用所有数据均保存在本机，不联网、不上传、不收集任何个人信息。朗读使用 iOS 系统语音引擎，手写识别使用系统 Vision 框架，全部在设备本地完成。")
+                Text("听写、手写识别和词库数据均在本机处理。发音跟读使用 iOS 系统语音识别，系统可能联网处理音频；音频不会上传到本应用服务器，也不会用于广告。")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
         }
         .navigationTitle("设置")
         .navigationBarTitleDisplayMode(.large)
+        .confirmationDialog(
+            "删除词库",
+            isPresented: Binding(
+                get: { bookToDelete != nil },
+                set: { if !$0 { bookToDelete = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            Button("删除", role: .destructive) {
+                if let book = bookToDelete { libraryStore.deleteBook(book) }
+                bookToDelete = nil
+            }
+            Button("取消", role: .cancel) { bookToDelete = nil }
+        } message: {
+            if let book = bookToDelete {
+                Text(book.isBuiltIn
+                     ? "内置词库将从列表移除，可在本页或首页点「恢复内置」找回。"
+                     : "自定义词库文件将从设备删除，此操作不可恢复。")
+            }
+        }
     }
 
     private func rateLabel(_ r: Float) -> String {

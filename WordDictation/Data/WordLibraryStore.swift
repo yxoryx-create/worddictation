@@ -3,7 +3,7 @@ import Foundation
 /// 词库管理：加载内置词库（Bundle）+ 自定义词库（Documents）
 ///
 /// 设计要点：
-/// - 内置词库只读，每次从 Bundle JSON 加载并缓存
+/// - 内置词库从 Bundle JSON 加载并缓存；"删除"通过持久化隐藏等级实现，可恢复
 /// - 自定义词库可增删，存 Documents/CustomWordBooks/<uuid>.json
 /// - 历史成绩存 Documents/History/<uuid>.json
 final class WordLibraryStore: ObservableObject {
@@ -12,11 +12,16 @@ final class WordLibraryStore: ObservableObject {
 
     @Published private(set) var builtInBooks: [WordBook] = []
     @Published private(set) var customBooks: [WordBook] = []
+    /// 已删除（隐藏）的内置词库等级；Bundle 文件保留，可随时恢复
+    @Published private(set) var hiddenBuiltInLevels: Set<WordBook.Level> = []
 
     private let fileManager = FileManager.default
+    private let hiddenBuiltInKey = "hiddenBuiltInLevels"
     private var cacheBuiltIn: [WordBook.Level: WordBook] = [:]
 
     private init() {
+        let stored = UserDefaults.standard.stringArray(forKey: hiddenBuiltInKey) ?? []
+        hiddenBuiltInLevels = Set(stored.compactMap { WordBook.Level(rawValue: $0) })
         reload()
     }
 
@@ -24,14 +29,41 @@ final class WordLibraryStore: ObservableObject {
 
     func reload() {
         // 默认只内置一个测试词库；其余分级词库按需自行 CSV 导入
-        builtInBooks = [WordBook.Level.test].compactMap { loadBuiltIn(level: $0) }
+        builtInBooks = [WordBook.Level.test]
+            .compactMap { loadBuiltIn(level: $0) }
+            .filter { !hiddenBuiltInLevels.contains($0.level) }
         customBooks = loadCustomBooks()
     }
 
     var allBooks: [WordBook] { builtInBooks + customBooks }
 
+    var hasHiddenBuiltInBooks: Bool { !hiddenBuiltInLevels.isEmpty }
+
     func book(by id: UUID) -> WordBook? {
         allBooks.first { $0.id == id }
+    }
+
+    /// 删除词库：内置仅隐藏（可恢复），自定义删除本地 JSON 文件
+    func deleteBook(_ book: WordBook) {
+        if book.isBuiltIn {
+            hiddenBuiltInLevels.insert(book.level)
+            saveHiddenBuiltIn()
+            builtInBooks.removeAll { $0.id == book.id }
+        } else {
+            deleteCustomBook(book)
+        }
+    }
+
+    /// 恢复所有被删除的内置词库
+    func restoreBuiltInBooks() {
+        hiddenBuiltInLevels.removeAll()
+        saveHiddenBuiltIn()
+        reload()
+    }
+
+    private func saveHiddenBuiltIn() {
+        UserDefaults.standard.set(hiddenBuiltInLevels.map { $0.rawValue }.sorted(),
+                                  forKey: hiddenBuiltInKey)
     }
 
     // MARK: - 内置词库

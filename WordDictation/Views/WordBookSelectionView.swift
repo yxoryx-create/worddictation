@@ -65,6 +65,10 @@ struct WordBookSelectionView: View {
             if let pre = preselectedBook {
                 // 已预选，仅展示
                 row(book: pre)
+            } else if libraryStore.allBooks.isEmpty {
+                Text("暂无词库，请先恢复内置词库或导入自定义词库。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             } else {
                 Picker("选择词库", selection: $selectedBookId) {
                     ForEach(libraryStore.allBooks) { book in

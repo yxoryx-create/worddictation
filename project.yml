@@ -34,6 +34,8 @@ targets:
         CFBundleShortVersionString: "1.0.0"
         CFBundleVersion: "1"
         ITSAppUsesNonExemptEncryption: false
+        NSMicrophoneUsageDescription: "用于发音跟读练习，需要访问麦克风录制你的英文发音。"
+        NSSpeechRecognitionUsageDescription: "用于识别你朗读的英文单词并判断是否匹配。"
         LSRequiresIPhoneOS: true
         UILaunchScreen:
           UIColorName: ""
