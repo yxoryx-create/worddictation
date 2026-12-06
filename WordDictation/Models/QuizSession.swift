@@ -10,8 +10,9 @@ struct QuizItem: Codable, Identifiable, Hashable {
     var inputMode: InputMode     // 输入方式
 
     enum InputMode: String, Codable {
-        case keyboard   = "keyboard"
-        case handwriting = "handwriting"
+        case keyboard   = "keyboard"        // 键盘输入英文拼写
+        case handwriting = "handwriting"    // 手写识别英文拼写
+        case multipleChoice = "multiple_choice" // 出英文，选中文意思
     }
 }
 

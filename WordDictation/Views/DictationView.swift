@@ -22,6 +22,10 @@ struct DictationView: View {
     @State private var candidates: [String] = []
     @State private var isRecognizing = false
 
+    // 选择题相关
+    @State private var selectedChoice: String?
+    @State private var choices: [String] = []
+
     @State private var showResult = false
 
     init(book: WordBook,
@@ -49,6 +53,8 @@ struct DictationView: View {
                     playButton
                     if inputMode == .keyboard {
                         keyboardInput
+                    } else if inputMode == .multipleChoice {
+                        multipleChoiceInput
                     } else {
                         handwritingInput
                     }
@@ -67,7 +73,7 @@ struct DictationView: View {
                     .foregroundStyle(.red)
             }
         }
-        .onAppear { speakCurrent() }
+        .onAppear { generateChoices(); speakCurrent() }
         .onDisappear { speech.stop() }
         .navigationDestination(isPresented: $showResult) {
             ResultView(session: vm.session)
@@ -105,6 +111,16 @@ struct DictationView: View {
                         .foregroundStyle(.secondary)
                     Text(vm.currentWord.meaning)
                         .font(.title3.bold())
+                }
+            } else if inputMode == .multipleChoice {
+                VStack(spacing: 4) {
+                    Text(vm.currentWord.spelling)
+                        .font(.largeTitle.bold())
+                    if !vm.currentWord.phonetic.isEmpty {
+                        Text(vm.currentWord.phonetic)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
                 }
             } else {
                 Text("听单词，写出拼写")
@@ -144,6 +160,16 @@ struct DictationView: View {
                     .font(.subheadline)
             }
             .buttonStyle(.bordered)
+        }
+    }
+
+    // MARK: - 选择题输入
+
+    private var multipleChoiceInput: some View {
+        MultipleChoiceView(word: vm.currentWord,
+                           choices: choices,
+                           selected: selectedChoice) { text in
+            submitChoice(text)
         }
     }
 
@@ -294,7 +320,7 @@ struct DictationView: View {
             Button {
                 vm.skipCurrent()
                 resetInput()
-                if vm.isFinished { finish() } else { speakCurrent() }
+                if vm.isFinished { finish() } else { generateChoices(); speakCurrent() }
             } label: {
                 Label("跳过", systemImage: "forward.fill")
                     .frame(maxWidth: .infinity)
@@ -318,7 +344,36 @@ struct DictationView: View {
     // MARK: - 逻辑
 
     private func speakCurrent() {
-        speech.speakByMode(word: vm.currentWord, mode: speakMode)
+        // 选择题只朗读英文单词，避免读出中文答案
+        let mode: QuizSession.SpeakMode = inputMode == .multipleChoice ? .wordOnly : speakMode
+        speech.speakByMode(word: vm.currentWord, mode: mode)
+    }
+
+    /// 生成 4 个中文选项：1 个正确答案 + 3 个同词库干扰项
+    private func generateChoices() {
+        let correct = vm.currentWord.meaning
+        guard !correct.isEmpty else { choices = []; return }
+
+        var pool = Array(Set(book.words.map { $0.meaning }
+            .filter { !$0.isEmpty && $0 != correct }))
+        pool.shuffle()
+
+        var result = [correct]
+        for candidate in pool where result.count < 4 { result.append(candidate) }
+
+        // 词库太小时用通用释义兜底
+        let fallback = ["书本", "学校", "朋友", "汽车", "老虎", "快乐", "窗户", "老师", "天空", "河流"]
+        for candidate in fallback where result.count < 4 && !result.contains(candidate) {
+            result.append(candidate)
+        }
+        choices = result.shuffled()
+    }
+
+    private func submitChoice(_ text: String) {
+        guard vm.currentItem.isCorrect == nil else { return }
+        selectedChoice = text
+        // 中文释义不走英文拼写判分，直接按是否等于标准释义判定
+        vm.submit(answer: text, forcedCorrect: text == vm.currentWord.meaning)
     }
 
     private func submitKeyboard() {
@@ -334,6 +389,7 @@ struct DictationView: View {
         vm.keyboardAnswer = ""
         recognizedText = ""
         candidates = []
+        selectedChoice = nil
     }
 
     private func nextOrFinish() {
@@ -342,6 +398,7 @@ struct DictationView: View {
         } else {
             vm.next()
             resetInput()
+            generateChoices()
             speakCurrent()
         }
     }
@@ -390,12 +447,12 @@ final class DictationViewModel: ObservableObject {
 
     var currentWord: Word { currentItem.word }
 
-    func submit(answer: String) {
+    func submit(answer: String, forcedCorrect: Bool? = nil) {
         guard currentIndex < session.items.count else { return }
         guard session.items[currentIndex].isCorrect == nil else { return }
 
-        let correct = checker.check(userAnswer: answer,
-                                    correctSpelling: currentWord.spelling)
+        let correct = forcedCorrect ?? checker.check(userAnswer: answer,
+                                                     correctSpelling: currentWord.spelling)
         session.items[currentIndex].userAnswer = answer
         session.items[currentIndex].isCorrect = correct
         // 遗忘曲线：按作答结果安排下次复习时间

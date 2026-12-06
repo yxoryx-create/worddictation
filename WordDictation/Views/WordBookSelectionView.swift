@@ -118,6 +118,7 @@ struct WordBookSelectionView: View {
             Picker("输入", selection: $inputMode) {
                 Text("键盘输入").tag(QuizItem.InputMode.keyboard)
                 Text("手写识别").tag(QuizItem.InputMode.handwriting)
+                Text("选择题").tag(QuizItem.InputMode.multipleChoice)
             }
             .pickerStyle(.segmented)
         }
