@@ -4,6 +4,7 @@ import Foundation
 /// 全屏幻灯片：整屏展示单词 / 音标 / 词义 / 例句并朗读
 struct SlideshowView: View {
 
+    let book: WordBook
     let words: [Word]
 
     @State private var index: Int = 0
@@ -17,9 +18,11 @@ struct SlideshowView: View {
     @State private var timer: Timer? = nil
 
     @EnvironmentObject var speech: SpeechService
+    @EnvironmentObject var trainingProgress: TrainingProgressStore
     @Environment(\.dismiss) private var dismiss
 
-    init(words: [Word],
+    init(book: WordBook,
+         words: [Word],
          showWord: Bool,
          showPhonetic: Bool,
          showMeaning: Bool,
@@ -27,6 +30,7 @@ struct SlideshowView: View {
          speakEnabled: Bool,
          autoPlay: Bool,
          intervalSeconds: Int) {
+        self.book = book
         self.words = words
         _showWord = State(initialValue: showWord)
         _showPhonetic = State(initialValue: showPhonetic)
@@ -189,6 +193,9 @@ struct SlideshowView: View {
 
     private func advance(_ delta: Int) {
         guard !words.isEmpty else { return }
+        if delta > 0 {
+            trainingProgress.completeCurrentWord(book: book, mode: .slideshow)
+        }
         index = (index + delta + words.count) % words.count
     }
 }

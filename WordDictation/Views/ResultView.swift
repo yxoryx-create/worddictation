@@ -6,12 +6,15 @@ struct ResultView: View {
     @EnvironmentObject var libraryStore: WordLibraryStore
     @EnvironmentObject var historyStore: HistoryStore
     @EnvironmentObject var settings: SettingsStore
+    @EnvironmentObject var trainingProgress: TrainingProgressStore
     @Environment(\.dismiss) private var dismiss
 
     let session: QuizSession
 
     @State private var showRetry = false
     @State private var retryWords: [Word] = []
+    @State private var retryBook: WordBook?
+    @State private var retryTracksPlan = false
 
     var body: some View {
         ScrollView {
@@ -31,14 +34,12 @@ struct ResultView: View {
         .navigationBarBackButtonHidden(true)
         .toolbar(.hidden, for: .tabBar)
         .navigationDestination(isPresented: $showRetry) {
-            if !retryWords.isEmpty {
-                DictationView(book: WordBook(name: "错题重练",
-                                             level: .custom,
-                                             words: retryWords,
-                                             isBuiltIn: false),
+            if !retryWords.isEmpty, let book = retryBook {
+                DictationView(book: book,
                               words: retryWords,
                               inputMode: session.inputMode,
-                              speakMode: session.speakMode)
+                              speakMode: session.speakMode,
+                              tracksPlan: retryTracksPlan)
             }
         }
     }
@@ -156,6 +157,11 @@ struct ResultView: View {
     private var retryWrongSection: some View {
         Button {
             retryWords = session.wrongItems.map { $0.word }
+            retryTracksPlan = false
+            retryBook = WordBook(name: "错题重练",
+                                 level: .custom,
+                                 words: retryWords,
+                                 isBuiltIn: false)
             showRetry = true
         } label: {
             Label("重练错题（\(session.wrongItems.count) 词）",
@@ -174,9 +180,15 @@ struct ResultView: View {
             Button {
                 // 下一轮：新词 + 到期复习词（按当前每日新词数设置）
                 if let book = libraryStore.book(by: session.bookId) {
-                    retryWords = ReviewStore.shared.dailyPlan(from: book.words,
-                                                               newCount: settings.dailyNewWordCount)
-                    showRetry = true
+                    let plan = ReviewStore.shared.dailyPlan(from: book.words,
+                                                            newCount: settings.dailyNewWordCount)
+                    retryWords = trainingProgress.nextGroup(from: book,
+                                                            mode: .dictation,
+                                                            count: max(1, settings.dailyNewWordCount),
+                                                            plannedWords: plan)
+                    retryBook = book
+                    retryTracksPlan = true
+                    showRetry = !retryWords.isEmpty
                 }
             } label: {
                 Label("进入下一轮（新词 + 复习）", systemImage: "arrow.right.circle.fill")
@@ -189,6 +201,11 @@ struct ResultView: View {
                 // 再来一组：用同一词库重新随机
                 if let book = libraryStore.book(by: session.bookId) {
                     retryWords = book.words.shuffled()
+                    retryTracksPlan = false
+                    retryBook = WordBook(name: "全词库随机",
+                                         level: .custom,
+                                         words: retryWords,
+                                         isBuiltIn: false)
                     showRetry = true
                 }
             } label: {

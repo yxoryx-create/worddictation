@@ -307,7 +307,7 @@ final class DrawingCanvasView: UIView {
 
     private func paintStrokes() {
         let path = UIBezierPath()
-        path.lineWidth = 7
+        path.lineWidth = 3.5
         path.lineCapStyle = .round
         path.lineJoinStyle = .round
 

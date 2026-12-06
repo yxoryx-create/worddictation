@@ -4,8 +4,10 @@ import SwiftUI
 struct PronunciationView: View {
 
     @EnvironmentObject var speech: SpeechService
+    @EnvironmentObject var trainingProgress: TrainingProgressStore
     @Environment(\.dismiss) private var dismiss
 
+    let book: WordBook
     let words: [Word]
 
     @StateObject private var viewModel: PronunciationViewModel
@@ -14,8 +16,10 @@ struct PronunciationView: View {
     @State private var showResult = false
     @State private var showAnswer = false
     @State private var showExample = false
+    @State private var autoAdvanceWork: DispatchWorkItem?
 
-    init(words: [Word]) {
+    init(book: WordBook, words: [Word]) {
+        self.book = book
         self.words = words
         _viewModel = StateObject(wrappedValue: PronunciationViewModel(words: words))
         _recognizer = StateObject(wrappedValue: SpeechRecognitionService())
@@ -43,9 +47,15 @@ struct PronunciationView: View {
 
                     if viewModel.hasAttempted {
                         resultCard
-                        resultActions
+                        if viewModel.isCorrect != true {
+                            resultActions
+                        } else {
+                            Text("匹配成功，即将进入下一词…")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
                     } else {
-                        Text("先回忆并朗读英文单词，停止后会显示识别结果。")
+                        Text("先回忆并朗读英文单词，说完停约 1 秒自动判定。")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
@@ -69,7 +79,11 @@ struct PronunciationView: View {
                 .foregroundStyle(.red)
             }
         }
+        .onChange(of: viewModel.isCorrect) { _, newValue in
+            if newValue == true { scheduleAutoAdvance() }
+        }
         .onDisappear {
+            autoAdvanceWork?.cancel()
             recognizer.cancel()
             speech.stop()
         }
@@ -154,7 +168,7 @@ struct PronunciationView: View {
                 .foregroundStyle(.red)
             Text("正在听…")
                 .font(.title3.bold())
-            Text(recognizer.recognizedText.isEmpty ? "请清晰朗读英文单词" : recognizer.recognizedText)
+            Text(recognizer.recognizedText.isEmpty ? "请清晰朗读英文单词，说完后静音 1 秒自动判定" : recognizer.recognizedText)
                 .font(.body)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -252,11 +266,7 @@ struct PronunciationView: View {
             }
 
             Button {
-                if viewModel.isLast {
-                    showResult = true
-                } else {
-                    advance()
-                }
+                finishCurrentAndAdvance()
             } label: {
                 Label(viewModel.isLast ? "完成" : "下一题",
                       systemImage: viewModel.isLast ? "checkmark.circle.fill" : "arrow.right.circle.fill")
@@ -275,7 +285,7 @@ struct PronunciationView: View {
             guard granted else { return }
             self.recognizer.start { text in
                 self.viewModel.submit(text)
-                self.showAnswer = true
+                self.showAnswer = false
             }
         }
     }
@@ -286,6 +296,27 @@ struct PronunciationView: View {
         viewModel.retry()
         showAnswer = false
         showExample = false
+    }
+
+    private func scheduleAutoAdvance() {
+        autoAdvanceWork?.cancel()
+        let work = DispatchWorkItem {
+            self.autoAdvanceWork = nil
+            self.finishCurrentAndAdvance()
+        }
+        autoAdvanceWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.9, execute: work)
+    }
+
+    private func finishCurrentAndAdvance() {
+        autoAdvanceWork?.cancel()
+        autoAdvanceWork = nil
+        trainingProgress.completeCurrentWord(book: book, mode: .pronunciation)
+        if viewModel.isLast {
+            showResult = true
+        } else {
+            advance()
+        }
     }
 
     private func advance() {

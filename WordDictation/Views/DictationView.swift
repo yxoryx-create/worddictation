@@ -9,11 +9,13 @@ struct DictationView: View {
 
     @EnvironmentObject var speech: SpeechService
     @EnvironmentObject var historyStore: HistoryStore
+    @EnvironmentObject var trainingProgress: TrainingProgressStore
     @Environment(\.dismiss) private var dismiss
 
     let book: WordBook
     let inputMode: QuizItem.InputMode
     let speakMode: QuizSession.SpeakMode
+    let tracksPlan: Bool
 
     @StateObject private var vm: DictationViewModel
 
@@ -37,10 +39,12 @@ struct DictationView: View {
     init(book: WordBook,
          words: [Word],
          inputMode: QuizItem.InputMode,
-         speakMode: QuizSession.SpeakMode) {
+         speakMode: QuizSession.SpeakMode,
+         tracksPlan: Bool = true) {
         self.book = book
         self.inputMode = inputMode
         self.speakMode = speakMode
+        self.tracksPlan = tracksPlan
         let session = QuizSession(bookId: book.id,
                                   bookName: book.name,
                                   level: book.level.rawValue,
@@ -77,7 +81,17 @@ struct DictationView: View {
                     .foregroundStyle(.red)
             }
         }
-        .onAppear { generateChoices(); speakCurrent() }
+        .onAppear {
+            let shouldTrack = tracksPlan
+            let currentBook = book
+            let progressStore = trainingProgress
+            vm.onCommitted = { _ in
+                guard shouldTrack else { return }
+                progressStore.completeCurrentWord(book: currentBook, mode: .dictation)
+            }
+            generateChoices()
+            speakCurrent()
+        }
         .onDisappear {
             speech.stop()
             autoAdvanceWork?.cancel()
@@ -511,6 +525,9 @@ final class DictationViewModel: ObservableObject {
 
     private let checker = AnswerChecker.default
 
+    /// 本题定稿后通知外部推进训练计划
+    var onCommitted: ((Word) -> Void)?
+
     /// 已把作答结果写入遗忘曲线的题目索引，避免重复写入
     private var committed = Set<Int>()
 
@@ -567,6 +584,7 @@ final class DictationViewModel: ObservableObject {
         guard let correct = session.items[currentIndex].isCorrect else { return }
         ReviewStore.shared.record(word: currentWord, correct: correct)
         committed.insert(currentIndex)
+        onCommitted?(currentWord)
     }
 
     func skipCurrent() {

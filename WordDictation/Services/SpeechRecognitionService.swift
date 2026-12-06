@@ -11,6 +11,7 @@ final class SpeechRecognitionService: ObservableObject {
 
     @Published private(set) var isRecording = false
     @Published private(set) var recognizedText = ""
+    @Published private(set) var audioLevel: Float = 0
     @Published private(set) var errorMessage: String?
     @Published private(set) var authorizationStatus: SFSpeechRecognizerAuthorizationStatus = .notDetermined
 
@@ -19,6 +20,9 @@ final class SpeechRecognitionService: ObservableObject {
     private var recognitionTask: SFSpeechRecognitionTask?
     private var recognizer: SFSpeechRecognizer?
     private var onResult: ((String) -> Void)?
+    private var silenceTimer: Timer?
+    private var lastVoiceAt = Date.distantPast
+    private var hasDetectedVoice = false
 
     init() {
         recognizer = SFSpeechRecognizer(locale: Locale(identifier: "en-US"))
@@ -115,8 +119,20 @@ final class SpeechRecognitionService: ObservableObject {
             return
         }
 
-        inputNode.installTap(onBus: 0, bufferSize: 1024, format: recordingFormat) { buffer, _ in
+        inputNode.installTap(onBus: 0, bufferSize: 1024, format: recordingFormat) { [weak self] buffer, _ in
             request.append(buffer)
+            guard let channelData = buffer.floatChannelData?.first else { return }
+            let frameLength = Int(buffer.frameLength)
+            guard frameLength > 0 else { return }
+            var sum: Float = 0
+            for i in 0..<frameLength {
+                let sample = channelData[i]
+                sum += sample * sample
+            }
+            let rms = sqrtf(sum / Float(frameLength))
+            DispatchQueue.main.async {
+                self?.audioLevel = rms
+            }
         }
 
         recognitionRequest = request
@@ -145,6 +161,7 @@ final class SpeechRecognitionService: ObservableObject {
         do {
             try audioEngine.start()
             isRecording = true
+            startSilenceMonitoring()
         } catch {
             errorMessage = "无法开始录音：\(error.localizedDescription)"
             cleanup()
@@ -166,8 +183,31 @@ final class SpeechRecognitionService: ObservableObject {
 
     // MARK: - Private
 
+    /// 检测到人声后，持续静音 1 秒自动停止并提交识别结果。
+    private func startSilenceMonitoring() {
+        silenceTimer?.invalidate()
+        lastVoiceAt = Date()
+        hasDetectedVoice = false
+        silenceTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
+            DispatchQueue.main.async {
+                guard let self = self, self.isRecording else { return }
+                if self.audioLevel > 0.012 {
+                    self.hasDetectedVoice = true
+                    self.lastVoiceAt = Date()
+                }
+                let silentFor = Date().timeIntervalSince(self.lastVoiceAt)
+                if self.hasDetectedVoice, silentFor >= 1.0 {
+                    self.finishRecording(notify: true)
+                }
+            }
+        }
+    }
+
     private func finishRecording(notify: Bool) {
         let wasRecording = isRecording
+        silenceTimer?.invalidate()
+        silenceTimer = nil
+        audioLevel = 0
         isRecording = false
         audioEngine.stop()
         audioEngine.inputNode.removeTap(onBus: 0)
@@ -189,6 +229,9 @@ final class SpeechRecognitionService: ObservableObject {
     }
 
     private func cleanup() {
+        silenceTimer?.invalidate()
+        silenceTimer = nil
+        audioLevel = 0
         isRecording = false
         audioEngine.stop()
         audioEngine.inputNode.removeTap(onBus: 0)

@@ -4,6 +4,8 @@ import SwiftUI
 struct PronunciationSetupView: View {
 
     @EnvironmentObject var libraryStore: WordLibraryStore
+    @EnvironmentObject var settings: SettingsStore
+    @EnvironmentObject var trainingProgress: TrainingProgressStore
 
     @State private var selectedBookId: UUID?
     @State private var rangeMode: RangeMode = .all
@@ -43,7 +45,7 @@ struct PronunciationSetupView: View {
             }
 
             Section("说明") {
-                Text("App 显示中文释义，你读出对应英文。停止朗读后，系统会识别文本并与标准单词匹配。")
+                Text("App 显示中文释义，你读出对应英文。说完停约 1 秒后自动识别并判定，匹配成功会自动进入下一词。")
                 Text("语音识别由 iOS 系统提供：支持设备上识别时优先本地，否则可能联网。音频不会上传到本应用服务器。")
                 Text("这是跟读识别，不是专业音素评分。同音词或识别误差可能造成误判，可使用「我读对了」自评。")
             }
@@ -69,7 +71,9 @@ struct PronunciationSetupView: View {
             }
         }
         .navigationDestination(isPresented: $showPractice) {
-            PronunciationView(words: practiceWords)
+            if let book = selectedBook {
+                PronunciationView(book: book, words: practiceWords)
+            }
         }
     }
 
@@ -80,14 +84,18 @@ struct PronunciationSetupView: View {
 
     private func startPractice() {
         guard let book = selectedBook, !book.words.isEmpty else { return }
+        let count: Int
         switch rangeMode {
-        case .all:
-            practiceWords = book.words
-        case .first20:
-            practiceWords = Array(book.words.prefix(20))
-        case .random10:
-            practiceWords = book.random(10)
+        case .all: count = book.count
+        case .first20: count = 20
+        case .random10: count = 10
         }
-        showPractice = true
+        let plan = ReviewStore.shared.dailyPlan(from: book.words,
+                                                newCount: settings.dailyNewWordCount)
+        practiceWords = trainingProgress.nextGroup(from: book,
+                                                   mode: .pronunciation,
+                                                   count: count,
+                                                   plannedWords: plan)
+        showPractice = !practiceWords.isEmpty
     }
 }

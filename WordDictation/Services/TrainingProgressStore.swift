@@ -1,0 +1,134 @@
+import Foundation
+import SwiftUI
+
+/// 训练计划续接：按“日期 + 词库 + 训练类型”保存当前组和已完成词。
+/// 重新进入时从当前组未完成的位置继续；当前组完成后生成下一组。
+@MainActor
+final class TrainingProgressStore: ObservableObject {
+    static let shared = TrainingProgressStore()
+
+    enum Mode: String, Codable {
+        case dictation, pronunciation, slideshow
+    }
+
+    private struct Progress: Codable {
+        var queue: [String] = []
+        var index: Int = 0
+        var completed: [String] = []
+    }
+
+    private struct Snapshot: Codable {
+        var days: [String: [String: Progress]] = [:]
+    }
+
+    @Published private(set) var revision: Int = 0
+    private var snapshot = Snapshot()
+    private let defaults: UserDefaults
+    private let storageKey = "trainingProgress.v1"
+
+    private init() {
+        defaults = .standard
+        if let data = defaults.data(forKey: storageKey),
+           let saved = try? JSONDecoder().decode(Snapshot.self, from: data) {
+            snapshot = saved
+        }
+    }
+
+    /// 取出当前组剩余单词；没有当前组则按计划生成下一组。
+    /// - Parameters:
+    ///   - book: 当前词库
+    ///   - mode: 训练类型
+    ///   - count: 每组最大词数
+    ///   - plannedWords: 当日计划（新词 + 到期复习）
+    func nextGroup(from book: WordBook,
+                   mode: Mode,
+                   count: Int,
+                   plannedWords: [Word]) -> [Word] {
+        guard count > 0, !book.words.isEmpty else { return [] }
+        let day = Self.dayKey()
+        let bookKey = book.id.uuidString
+        var modes = snapshot.days[day] ?? [:]
+        var progress = modes[mode.rawValue] ?? Progress()
+        progress.queue = progress.queue.filter { key in book.words.contains { Self.key($0) == key } }
+        progress.completed = Array(Set(progress.completed)).filter { key in
+            book.words.contains { Self.key($0) == key }
+        }
+        if progress.index > progress.queue.count { progress.index = 0 }
+
+        // 当前组尚未完成：直接续接剩余部分，不从头开始。
+        if progress.index < progress.queue.count {
+            let remaining = Array(progress.queue[progress.index...])
+            modes[mode.rawValue] = progress
+            snapshot.days[day] = modes
+            save()
+            return remaining.compactMap { key in book.words.first { Self.key($0) == key } }
+        }
+
+        let base = plannedWords.isEmpty ? book.words : plannedWords
+        var completed = Set(progress.completed)
+        var candidates = base.filter { !completed.contains(Self.key($0)) }
+
+        // 当日计划已练完但词库还有词：继续下一组未练词。
+        if candidates.isEmpty {
+            candidates = book.words.filter { !completed.contains(Self.key($0)) }
+        }
+        // 词库全部完成：开始新一轮，清空当日完成记录。
+        if candidates.isEmpty {
+            completed.removeAll()
+            progress.completed.removeAll()
+            candidates = base
+        }
+
+        let picked = Array(candidates.prefix(count))
+        guard !picked.isEmpty else { return [] }
+        progress.queue = picked.map(Self.key)
+        progress.index = 0
+        modes[mode.rawValue] = progress
+        snapshot.days[day] = modes
+        save()
+        return picked
+    }
+
+    /// 当前词完成：推进到组内下一词；组尾自动清空，下次进入生成新组。
+    func completeCurrentWord(book: WordBook, mode: Mode) {
+        let day = Self.dayKey()
+        guard var modes = snapshot.days[day], var progress = modes[mode.rawValue],
+              progress.index < progress.queue.count else { return }
+        let key = progress.queue[progress.index]
+        if !progress.completed.contains(key) { progress.completed.append(key) }
+        progress.index += 1
+        if progress.index >= progress.queue.count {
+            progress.queue = []
+            progress.index = 0
+        }
+        modes[mode.rawValue] = progress
+        snapshot.days[day] = modes
+        save()
+    }
+
+    func clear(book: WordBook, mode: Mode) {
+        let day = Self.dayKey()
+        snapshot.days[day]?[mode.rawValue] = nil
+        save()
+    }
+
+    private func save() {
+        if let data = try? JSONEncoder().encode(snapshot) {
+            defaults.set(data, forKey: storageKey)
+        }
+        revision &+= 1
+    }
+
+    private static func key(_ word: Word) -> String {
+        word.spelling.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    }
+
+    private static func dayKey() -> String {
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(identifier: "Asia/Shanghai")
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter.string(from: Date())
+    }
+}

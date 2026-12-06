@@ -4,6 +4,8 @@ import SwiftUI
 struct SlideshowSetupView: View {
 
     @EnvironmentObject var libraryStore: WordLibraryStore
+    @EnvironmentObject var settings: SettingsStore
+    @EnvironmentObject var trainingProgress: TrainingProgressStore
 
     @State private var selectedBookId: UUID?
     @State private var wordCount: Int = 10
@@ -15,6 +17,7 @@ struct SlideshowSetupView: View {
     @State private var autoPlay = true
     @State private var intervalSeconds = 5
     @State private var showSlideshow = false
+    @State private var sessionWords: [Word] = []
 
     private var selectedBook: WordBook? {
         libraryStore.allBooks.first { $0.id == selectedBookId }
@@ -63,7 +66,14 @@ struct SlideshowSetupView: View {
 
             Section {
                 Button {
-                    showSlideshow = true
+                    guard let book = selectedBook else { return }
+                    let plan = ReviewStore.shared.dailyPlan(from: book.words,
+                                                            newCount: settings.dailyNewWordCount)
+                    sessionWords = trainingProgress.nextGroup(from: book,
+                                                              mode: .slideshow,
+                                                              count: wordCount,
+                                                              plannedWords: plan)
+                    showSlideshow = !sessionWords.isEmpty
                 } label: {
                     HStack {
                         Spacer()
@@ -86,7 +96,8 @@ struct SlideshowSetupView: View {
         .toolbar(.hidden, for: .tabBar)
         .onAppear { setupDefaults() }
         .fullScreenCover(isPresented: $showSlideshow) {
-            SlideshowView(words: words,
+            SlideshowView(book: selectedBook ?? WordBook(name: "词库", level: .test, words: [], isBuiltIn: false),
+                          words: sessionWords,
                           showWord: showWord,
                           showPhonetic: showPhonetic,
                           showMeaning: showMeaning,

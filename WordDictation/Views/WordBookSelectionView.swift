@@ -8,6 +8,7 @@ struct WordBookSelectionView: View {
 
     @EnvironmentObject var libraryStore: WordLibraryStore
     @EnvironmentObject var settings: SettingsStore
+    @EnvironmentObject var trainingProgress: TrainingProgressStore
 
     var preselectedBook: WordBook?
 
@@ -19,6 +20,7 @@ struct WordBookSelectionView: View {
     @State private var inputMode: QuizItem.InputMode = .handwriting
     @State private var speakMode: QuizSession.SpeakMode = .wordOnly
     @State private var showStartSheet = false
+    @State private var sessionWords: [Word] = []
 
     enum RangeMode: String, CaseIterable, Identifiable {
         case daily    = "每日计划"
@@ -51,9 +53,10 @@ struct WordBookSelectionView: View {
         .toolbar(.hidden, for: .tabBar)
         .onAppear { setupDefaults() }
         .navigationDestination(isPresented: $showStartSheet) {
-            if let book = selectedBook, let words = pickedWords(from: book) {
-                DictationView(book: book, words: words,
-                              inputMode: inputMode, speakMode: speakMode)
+            if let book = selectedBook, !sessionWords.isEmpty {
+                DictationView(book: book, words: sessionWords,
+                              inputMode: inputMode, speakMode: speakMode,
+                              tracksPlan: rangeMode == .daily)
             }
         }
     }
@@ -153,7 +156,21 @@ struct WordBookSelectionView: View {
     private var startSection: some View {
         Section {
             Button {
-                showStartSheet = true
+                guard let book = selectedBook else { return }
+                if rangeMode == .daily {
+                    sessionWords = trainingProgress.nextGroup(
+                        from: book,
+                        mode: .dictation,
+                        count: max(1, settings.dailyNewWordCount),
+                        plannedWords: ReviewStore.shared.dailyPlan(
+                            from: book.words,
+                            newCount: settings.dailyNewWordCount
+                        )
+                    )
+                } else {
+                    sessionWords = pickedWords(from: book) ?? []
+                }
+                showStartSheet = !sessionWords.isEmpty
             } label: {
                 HStack {
                     Spacer()
