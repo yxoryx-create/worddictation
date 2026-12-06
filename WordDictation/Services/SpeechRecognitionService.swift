@@ -121,7 +121,7 @@ final class SpeechRecognitionService: ObservableObject {
 
         inputNode.installTap(onBus: 0, bufferSize: 1024, format: recordingFormat) { [weak self] buffer, _ in
             request.append(buffer)
-            guard let channelData = buffer.floatChannelData?.first else { return }
+            guard let channelData = buffer.floatChannelData?[0] else { return }
             let frameLength = Int(buffer.frameLength)
             guard frameLength > 0 else { return }
             var sum: Float = 0

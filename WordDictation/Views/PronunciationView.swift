@@ -69,7 +69,7 @@ struct PronunciationView: View {
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(true)
         .toolbar(.hidden, for: .tabBar)
-        .toolbar {
+        .toolbar(
             ToolbarItem(placement: .navigationBarLeading) {
                 Button("退出") {
                     recognizer.cancel()
@@ -78,7 +78,7 @@ struct PronunciationView: View {
                 }
                 .foregroundStyle(.red)
             }
-        }
+        )
         .onChange(of: viewModel.isCorrect) { _, newValue in
             if newValue == true { scheduleAutoAdvance() }
         }
