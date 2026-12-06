@@ -81,6 +81,7 @@ final class SpeechService: NSObject, ObservableObject {
     /// - all：单词 + 中文释义 + 例句
     func speakByMode(word: Word, mode: QuizSession.SpeakMode) {
         stop()
+        configureAudioSession()
 
         let utterances: [AVSpeechUtterance]
         switch mode {
@@ -121,6 +122,8 @@ final class SpeechService: NSObject, ObservableObject {
 
     private func speak(_ text: String, lang: String) {
         stop()
+        // 跟读录音可能把 AVAudioSession 切到 record；朗读前必须恢复 playback。
+        configureAudioSession()
         let u = make(text, lang: lang)
         synthesizer.speak(u)
     }
