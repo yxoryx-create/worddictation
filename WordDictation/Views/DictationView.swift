@@ -4,7 +4,7 @@ import SwiftUI
 ///
 /// 支持两种输入：
 /// - keyboard：TextField 直接输入
-/// - handwriting：自绘 UIKit 画板 + Vision OCR 识别（识别逻辑在 HandwritingCanvasView 内部）
+/// - handwriting：自绘 UIKit 画板 + Vision OCR 识别，停笔自动识别并提交（识别逻辑在 HandwritingCanvasView 内部）
 struct DictationView: View {
 
     @EnvironmentObject var speech: SpeechService
@@ -21,6 +21,8 @@ struct DictationView: View {
     @State private var recognizedText: String = ""
     @State private var candidates: [String] = []
     @State private var isRecognizing = false
+    /// 换题时递增，驱动手绘画板清空
+    @State private var canvasResetToken = 0
 
     // 选择题相关
     @State private var selectedChoice: String?
@@ -209,18 +211,18 @@ struct DictationView: View {
 
     private var handwritingInput: some View {
         VStack(spacing: 12) {
-            Text("在下方画板手写单词，写完点「识别」")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-
             HandwritingCanvasView(
                 recognizedText: $recognizedText,
                 candidates: $candidates,
                 isRecognizing: $isRecognizing,
-                errorMessage: $vm.lastError
-            )
+                errorMessage: $vm.lastError,
+                isLocked: vm.currentItem.isCorrect != nil,
+                resetToken: canvasResetToken
+            ) { text in
+                submitHandwriting(text: text)
+            }
 
-            // 识别结果
+            // 识别结果（自动提交后仍展示，便于核对）
             if !recognizedText.isEmpty {
                 VStack(spacing: 6) {
                     Text("识别结果：\(recognizedText)")
@@ -235,16 +237,6 @@ struct DictationView: View {
                 .frame(maxWidth: .infinity)
                 .background(Color.yellow.opacity(0.15))
                 .clipShape(RoundedRectangle(cornerRadius: 10))
-
-                Button {
-                    submitHandwriting(text: recognizedText)
-                } label: {
-                    Text("确认识别结果并提交")
-                        .font(.headline)
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent)
-                .disabled(vm.currentItem.isCorrect != nil)
             }
 
             if let err = vm.lastError {
@@ -397,7 +389,9 @@ struct DictationView: View {
         vm.keyboardAnswer = ""
         recognizedText = ""
         candidates = []
+        isRecognizing = false
         selectedChoice = nil
+        canvasResetToken += 1
     }
 
     private func nextOrFinish() {
