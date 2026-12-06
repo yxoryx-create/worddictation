@@ -89,18 +89,18 @@ struct SlideshowView: View {
 
     private var toolbar: some View {
         HStack(spacing: 20) {
-            Button { dismiss() } label {
+            Button { dismiss() } label: {
                 Image(systemName: "xmark.circle.fill").font(.title2)
             }
             Spacer()
-            Button { advance(-1) } label {
+            Button { advance(-1) } label: {
                 Image(systemName: "chevron.left.circle").font(.title2)
             }
-            Button { autoPlay.toggle() } label {
+            Button { autoPlay.toggle() } label: {
                 Image(systemName: autoPlay ? "pause.circle.fill" : "play.circle.fill")
                     .font(.title2)
             }
-            Button { advance(1) } label {
+            Button { advance(1) } label: {
                 Image(systemName: "chevron.right.circle").font(.title2)
             }
         }
@@ -195,7 +195,7 @@ private struct PillToggle: View {
     @Binding var isOn: Bool
 
     var body: some View {
-        Button { isOn.toggle() } label {
+        Button { isOn.toggle() } label: {
             Text(title)
                 .font(.caption.weight(.semibold))
                 .padding(.horizontal, 12)
