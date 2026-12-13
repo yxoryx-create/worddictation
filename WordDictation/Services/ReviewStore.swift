@@ -117,8 +117,9 @@ final class ReviewStore: ObservableObject {
         let pickedNew = Array(fresh.prefix(limit))
         let review = dueWords(from: reviewPool)
         // 复习词与新词互斥（新词无复习记录/间隔归零，复习词 repetition>0），保险去重
-        let reviewKeys = Set(review.map { normalizedKey($0.spelling) })
-        let uniqueNew = pickedNew.filter { !reviewKeys.contains(normalizedKey($0.spelling)) }
+        let normalize: (String) -> String = { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+        let reviewKeys = Set(review.map { normalize($0.spelling) })
+        let uniqueNew = pickedNew.filter { !reviewKeys.contains(normalize($0.spelling)) }
         return uniqueNew + review
     }
 
