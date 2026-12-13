@@ -1,21 +1,24 @@
 import SwiftUI
 
-/// 发音跟读设置：选词库、选范围、说明识别方式
+/// 发音跟读设置：选词库、独立范围（默认全部）、说明识别方式
 struct PronunciationSetupView: View {
 
     @EnvironmentObject var libraryStore: WordLibraryStore
-    @EnvironmentObject var settings: SettingsStore
     @EnvironmentObject var trainingProgress: TrainingProgressStore
 
     @State private var selectedBookId: UUID?
     @State private var rangeMode: RangeMode = .all
+    @State private var firstCount: Int = 20
+    @State private var rangeStart: Int = 1
+    @State private var rangeEnd: Int = 20
     @State private var showPractice = false
     @State private var practiceWords: [Word] = []
 
+    /// 跟读自己的范围设置，与听写的「每日新词数」完全无关
     enum RangeMode: String, CaseIterable, Identifiable {
-        case all = "全部单词"
-        case first20 = "前 20 个"
-        case random10 = "随机 10 个"
+        case all      = "全部"
+        case firstN   = "前 N 个"
+        case slice    = "指定范围"
         var id: String { rawValue }
     }
 
@@ -42,6 +45,26 @@ struct PronunciationSetupView: View {
                         Text(mode.rawValue).tag(mode)
                     }
                 }
+                .pickerStyle(.segmented)
+
+                switch rangeMode {
+                case .all:
+                    Text("默认全部 \(selectedBook?.count ?? 0) 词，不受每日新词数限制")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                case .firstN:
+                    NumberInputRow(title: "从开头取", value: $firstCount,
+                                   range: 1...max(1, selectedBook?.count ?? 1),
+                                   unit: "词")
+                case .slice:
+                    NumberInputRow(title: "起始序号", value: $rangeStart,
+                                   range: 1...max(1, selectedBook?.count ?? 1))
+                    NumberInputRow(title: "结束序号", value: $rangeEnd,
+                                   range: 1...max(1, selectedBook?.count ?? 1))
+                    Text("共 \(selectedBook?.count ?? 0) 词，序号越界自动收敛")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
             }
 
             Section("说明") {
@@ -65,11 +88,7 @@ struct PronunciationSetupView: View {
         .navigationTitle("发音跟读")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar)
-        .onAppear {
-            if selectedBookId == nil {
-                selectedBookId = libraryStore.allBooks.first?.id
-            }
-        }
+        .onAppear { setupDefaults() }
         .navigationDestination(isPresented: $showPractice) {
             if let book = selectedBook {
                 PronunciationView(book: book, words: practiceWords)
@@ -82,20 +101,35 @@ struct PronunciationSetupView: View {
         return libraryStore.book(by: id)
     }
 
+    private func setupDefaults() {
+        if selectedBookId == nil {
+            selectedBookId = libraryStore.allBooks.first?.id
+        }
+        guard let count = selectedBook?.count, count > 0 else { return }
+        // 选定范围时默认仍是全部，避免一进入就被固定数量截断
+        if firstCount > count { firstCount = count }
+        if rangeEnd > count { rangeEnd = count }
+        if rangeStart > count { rangeStart = 1 }
+    }
+
+    /// 范围内的词；空数组代表「全部」，由 TrainingProgressStore 回退到整个词库
+    private func scopedWords(from book: WordBook) -> [Word] {
+        switch rangeMode {
+        case .all:    return []
+        case .firstN: return Array(book.words.prefix(firstCount))
+        case .slice:  return book.slice(from: min(rangeStart, rangeEnd),
+                                        to: max(rangeStart, rangeEnd))
+        }
+    }
+
     private func startPractice() {
         guard let book = selectedBook, !book.words.isEmpty else { return }
-        let count: Int
-        switch rangeMode {
-        case .all: count = book.count
-        case .first20: count = 20
-        case .random10: count = 10
-        }
-        let plan = ReviewStore.shared.dailyPlan(from: book.words,
-                                                newCount: settings.dailyNewWordCount)
+        let scope = scopedWords(from: book)
+        let count = scope.isEmpty ? book.count : scope.count
         practiceWords = trainingProgress.nextGroup(from: book,
                                                    mode: .pronunciation,
                                                    count: count,
-                                                   plannedWords: plan)
+                                                   plannedWords: scope)
         showPractice = !practiceWords.isEmpty
     }
 }

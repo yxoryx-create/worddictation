@@ -108,7 +108,7 @@ struct WordBookSelectionView: View {
                     Text("新词 \(newWordCount(in: selectedBook)) 个 · 待复习 \(ReviewStore.shared.dueCount(in: selectedBook?.words ?? [])) 个，共 \(dailyPlanCount()) 题")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
-                    Text("每日新词数量可在「设置」中调整")
+                    Text("每日新词数量可在「设置」中用文本框输入（仅影响听写）")
                         .font(.caption2)
                         .foregroundStyle(.tertiary)
                 }
@@ -125,10 +125,16 @@ struct WordBookSelectionView: View {
                         .foregroundStyle(.secondary)
                 }
             case .slice:
-                Stepper("起始：\(rangeStart)", value: $rangeStart, in: 1...(selectedBook?.count ?? 1))
-                Stepper("结束：\(rangeEnd)", value: $rangeEnd, in: rangeStart...(selectedBook?.count ?? 1))
+                NumberInputRow(title: "起始序号", value: $rangeStart,
+                               range: 1...max(1, selectedBook?.count ?? 1))
+                NumberInputRow(title: "结束序号", value: $rangeEnd,
+                               range: 1...max(1, selectedBook?.count ?? 1))
+                Text("共 \(selectedBook?.count ?? 0) 词，序号越界自动收敛")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
             case .random:
-                Stepper("抽取：\(randomCount) 词", value: $randomCount, in: 1...(selectedBook?.count ?? 1))
+                NumberInputRow(title: "抽取词数", value: $randomCount,
+                               range: 1...max(1, selectedBook?.count ?? 1), unit: "词")
             }
         }
     }

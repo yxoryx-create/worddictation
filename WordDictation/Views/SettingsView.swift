@@ -11,13 +11,17 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
-            Section("每日听写") {
-                Stepper("每日新词：\(settings.dailyNewWordCount) 个",
-                        value: $settings.dailyNewWordCount,
-                        in: 1...200)
+            Section("每日听写（仅听写模块）") {
+                NumberInputRow(title: "每日新词",
+                               value: $settings.dailyNewWordCount,
+                               range: 1...9999,
+                               unit: "个")
                 Text("当天听写 = 新词数 + 遗忘曲线到期复习词。完成后可继续下一轮。")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                Text("该数量只作用于听写的「每日计划」；发音跟读、幻灯片展示在各自模块内单独设置范围。")
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
 
                 Picker("默认输入方式", selection: settings.inputModeBinding) {
                     Text("手写识别").tag(QuizItem.InputMode.handwriting)
@@ -94,7 +98,7 @@ struct SettingsView: View {
 
             Section("关于") {
                 LabeledContent("应用名称", value: "单词听写")
-                LabeledContent("版本", value: "1.0.0")
+                LabeledContent("版本", value: "1.0.2")
                 LabeledContent("技术栈", value: "SwiftUI + AVSpeech + Speech + Vision + 自绘画板")
             }
 
