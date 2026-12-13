@@ -92,7 +92,7 @@ struct SettingsView: View {
 
             Section("关于") {
                 LabeledContent("应用名称", value: "单词听写")
-                LabeledContent("版本", value: "1.0.8")
+                LabeledContent("版本", value: "1.0.9")
                 LabeledContent("技术栈", value: "SwiftUI + AVSpeech + Speech + Vision + 自绘画板")
             }
 

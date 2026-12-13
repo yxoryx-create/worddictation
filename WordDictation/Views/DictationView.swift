@@ -18,6 +18,10 @@ struct DictationView: View {
     let inputMode: QuizItem.InputMode
     let speakMode: QuizSession.SpeakMode
     let tracksPlan: Bool
+    /// 会话续接标识：相同配置共用一份进行中的会话，退出后从原位置恢复
+    let sessionKey: String?
+    /// 是否从持久化会话恢复（恢复时不再用训练计划的提示额度覆盖）
+    let didRestore: Bool
 
     @StateObject private var vm: DictationViewModel
 
@@ -35,6 +39,8 @@ struct DictationView: View {
     @State private var showResult = false
     /// 答对后自动进入下一题的延时任务
     @State private var autoAdvanceWork: DispatchWorkItem?
+    /// 本轮已结束/已重开，onDisappear 不应再把旧会话写回存档
+    @State private var sessionArchived = false
     /// 答错后是否展开正确答案（默认折叠，先给重答机会）
     @State private var showAnswer = false
 
@@ -42,18 +48,31 @@ struct DictationView: View {
          words: [Word],
          inputMode: QuizItem.InputMode,
          speakMode: QuizSession.SpeakMode,
-         tracksPlan: Bool = true) {
+         tracksPlan: Bool = true,
+         sessionKey: String? = nil) {
         self.book = book
         self.inputMode = inputMode
         self.speakMode = speakMode
         self.tracksPlan = tracksPlan
-        let session = QuizSession(bookId: book.id,
-                                  bookName: book.name,
-                                  level: book.level.rawValue,
-                                  words: words,
-                                  inputMode: inputMode,
-                                  speakMode: speakMode)
-        _vm = StateObject(wrappedValue: DictationViewModel(session: session))
+        self.sessionKey = sessionKey
+
+        // 有匹配的未完成会话则整份恢复（位置 + 每题作答 + 提示次数）
+        let restored = sessionKey.flatMap { ActiveSessionStore.shared.resume(key: $0) }
+        self.didRestore = restored != nil
+        if let restored {
+            let vm = DictationViewModel(session: restored.session)
+            vm.currentIndex = restored.index
+            vm.hintUsed = restored.hintUsed
+            _vm = StateObject(wrappedValue: vm)
+        } else {
+            let session = QuizSession(bookId: book.id,
+                                      bookName: book.name,
+                                      level: book.level.rawValue,
+                                      words: words,
+                                      inputMode: inputMode,
+                                      speakMode: speakMode)
+            _vm = StateObject(wrappedValue: DictationViewModel(session: session))
+        }
     }
 
     var body: some View {
@@ -91,21 +110,25 @@ struct DictationView: View {
                 guard shouldTrack else { return }
                 progressStore.completeCurrentWord(book: currentBook, mode: .dictation)
             }
-            // 提示额度跟着训练计划的整组词走：续接剩余词时也沿用已用次数
-            if shouldTrack {
+            // 新建会话才训练计划里的提示额度；整份会话恢复时它已随 session 存好，不要覆盖
+            if shouldTrack && !didRestore {
                 vm.hintUsed = progressStore.hintUsed(mode: .dictation)
             }
             vm.onHintUsageChanged = { used in
-                guard shouldTrack else { return }
-                progressStore.setHintUsed(used, mode: .dictation)
+                if shouldTrack { progressStore.setHintUsed(used, mode: .dictation) }
+                persistSession()
             }
             generateChoices()
             speakCurrent()
+            // 首次进入即建立会话存档，之后每步推进/退出都会更新
+            if sessionKey != nil { persistSession() }
         }
         .onDisappear {
             speech.stop()
             autoAdvanceWork?.cancel()
             autoAdvanceWork = nil
+            // 退出不丢弃进度：整份会话写盘，下次同配置进入从原位置继续
+            persistSession()
         }
         .navigationDestination(isPresented: $showResult) {
             ResultView(session: vm.session)
@@ -342,11 +365,14 @@ struct DictationView: View {
                                 .foregroundStyle(.tertiary)
                         }
                     } else {
-                        // 答错：默认不显示答案，先给重答机会
+                        // 答错：默认不显示正确答案，但始终展示用户实际作答（键盘/手写/选择）
                         VStack(spacing: compact ? 4 : 6) {
                             Label("错误", systemImage: "xmark.seal.fill")
                                 .font(compact ? .title3.bold() : .title2.bold())
                                 .foregroundStyle(.red)
+                            Text("你的作答：\(vm.currentItem.userAnswer.isEmpty ? "（未作答）" : vm.currentItem.userAnswer)")
+                                .font(compact ? .caption : .subheadline)
+                                .foregroundStyle(.secondary)
 
                             if showAnswer {
                                 VStack(spacing: 2) {
@@ -463,7 +489,7 @@ struct DictationView: View {
             Button {
                 vm.skipCurrent()
                 resetInput()
-                if vm.isFinished { finish() } else { generateChoices(); speakCurrent() }
+                if vm.isFinished { finish() } else { generateChoices(); speakCurrent(); persistSession() }
             } label: {
                 Label("跳过", systemImage: "forward.fill")
                     .frame(maxWidth: .infinity)
@@ -485,6 +511,15 @@ struct DictationView: View {
     }
 
     // MARK: - 逻辑
+
+    /// 把当前整份会话（位置 + 每题作答 + 提示次数）写入磁盘，供退出后续接
+    private func persistSession() {
+        guard let key = sessionKey, !sessionArchived else { return }
+        ActiveSessionStore.shared.save(session: vm.session,
+                                       index: vm.currentIndex,
+                                       hintUsed: vm.hintUsed,
+                                       key: key)
+    }
 
     private func speakCurrent() {
         // 选择题只朗读英文单词，避免读出中文答案
@@ -549,7 +584,10 @@ struct DictationView: View {
     private func restartRound() {
         autoAdvanceWork?.cancel()
         autoAdvanceWork = nil
+        if let key = sessionKey { ActiveSessionStore.shared.clear(key: key) }
         if tracksPlan {
+            // 即将被新会话替换，阻止本视图 onDisappear 写回旧状态
+            sessionArchived = true
             trainingProgress.restartCurrentGroup(mode: .dictation)
             let plan = ReviewStore.shared.dailyPlan(from: book.words,
                                                     newCount: settings.dailyNewWordCount)
@@ -562,12 +600,15 @@ struct DictationView: View {
                        words: words,
                        inputMode: inputMode,
                        speakMode: speakMode,
-                       tracksPlan: true)
+                       tracksPlan: true,
+                       sessionKey: sessionKey)
         } else {
+            sessionArchived = false
             vm.restartRound()
             resetInput()
             generateChoices()
             speakCurrent()
+            persistSession()
         }
     }
 
@@ -606,12 +647,16 @@ struct DictationView: View {
             resetInput()
             generateChoices()
             speakCurrent()
+            persistSession()
         }
     }
 
     private func finish() {
         vm.finish()
         historyStore.save(vm.session)
+        // 本轮已完成：清掉续接存档，下次进入是全新一轮
+        sessionArchived = true
+        if let key = sessionKey { ActiveSessionStore.shared.clear(key: key) }
         showResult = true
     }
 }
@@ -773,6 +818,65 @@ final class DictationViewModel: ObservableObject {
             showHint = false
             showExample = false
             lastError = nil
+        }
+    }
+}
+
+/// 进行中的听写会话持久化。
+/// 按 sessionKey（词库 + 范围 + 输入/朗读配置）保存整份会话：当前位置、每题作答、提示次数。
+/// 退出后再次进入同一配置时整份恢复，进度显示「第 6/30 题」而不是重开成 1/25。
+final class ActiveSessionStore {
+    static let shared = ActiveSessionStore()
+
+    struct Snapshot {
+        let session: QuizSession
+        let index: Int
+        let hintUsed: Int
+    }
+
+    private struct Stored: Codable {
+        var session: QuizSession
+        var index: Int
+        var hintUsed: Int
+    }
+
+    private let storageKey = "activeDictationSessions.v1"
+    private let defaults = UserDefaults.standard
+    private var items: [String: Stored] = [:]
+
+    private init() {
+        if let data = defaults.data(forKey: storageKey),
+           let decoded = try? JSONDecoder().decode([String: Stored].self, from: data) {
+            items = decoded
+        }
+    }
+
+    func resume(key: String) -> Snapshot? {
+        guard let s = items[key], s.session.finishedAt == nil, !s.session.items.isEmpty else { return nil }
+        let idx = min(max(s.index, 0), s.session.items.count - 1)
+        return Snapshot(session: s.session, index: idx, hintUsed: max(0, s.hintUsed))
+    }
+
+    func save(session: QuizSession, index: Int, hintUsed: Int, key: String) {
+        items[key] = Stored(session: session, index: index, hintUsed: hintUsed)
+        persist()
+    }
+
+    func clear(key: String) {
+        items[key] = nil
+        persist()
+    }
+
+    /// 清除某词库所有进行中会话（进入下一轮 / 再来一组时调用，避免旧会话残留）
+    func clear(bookID: UUID) {
+        let keys = items.keys.filter { items[$0]?.session.bookId == bookID }
+        keys.forEach { items[$0] = nil }
+        persist()
+    }
+
+    private func persist() {
+        if let data = try? JSONEncoder().encode(items) {
+            defaults.set(data, forKey: storageKey)
         }
     }
 }

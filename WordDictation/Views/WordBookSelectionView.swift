@@ -15,6 +15,7 @@ struct WordBookSelectionView: View {
     @State private var selectedBookId: UUID?
     @State private var showStartSheet = false
     @State private var sessionWords: [Word] = []
+    @State private var sessionKey: String?
 
     enum RangeMode: String, CaseIterable, Identifiable {
         case daily    = "每日计划"
@@ -79,7 +80,8 @@ struct WordBookSelectionView: View {
             if let book = selectedBook, !sessionWords.isEmpty {
                 DictationView(book: book, words: sessionWords,
                               inputMode: inputMode, speakMode: speakMode,
-                              tracksPlan: rangeMode == .daily)
+                              tracksPlan: rangeMode == .daily,
+                              sessionKey: sessionKey)
             }
         }
     }
@@ -189,8 +191,14 @@ struct WordBookSelectionView: View {
         Section {
             Button {
                 guard let book = selectedBook else { return }
-                if rangeMode == .daily {
-                    sessionWords = trainingProgress.nextGroup(
+                // sessionKey 由「词库 + 范围配置」决定；同配置退出后再进恢复同一份会话
+                let key = "dictation|\(book.id.uuidString)|\(rangeMode.rawValue)|\(rangeStart)-\(rangeEnd)|\(randomCount)|\(settings.dailyNewWordCount)|\(inputMode.rawValue)|\(speakMode.rawValue)"
+                // 已有未完成会话时直接用整份存档，不重新生成词表（避免进度/提示被重置）
+                if let saved = ActiveSessionStore.shared.resume(key: key) {
+                    sessionWords = saved.session.items.map { $0.word }
+                } else if rangeMode == .daily {
+                    // daily：拿整组词（不是剩余词），让首轮进度分母是完整组数
+                    let group = trainingProgress.currentGroup(
                         from: book,
                         mode: .dictation,
                         count: max(1, settings.dailyNewWordCount),
@@ -199,9 +207,11 @@ struct WordBookSelectionView: View {
                             newCount: settings.dailyNewWordCount
                         )
                     )
+                    sessionWords = group.words
                 } else {
                     sessionWords = pickedWords(from: book) ?? []
                 }
+                sessionKey = key
                 showStartSheet = !sessionWords.isEmpty
             } label: {
                 HStack {

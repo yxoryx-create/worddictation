@@ -32,11 +32,15 @@ struct ResultView: View {
 
     /// 新一轮必须替换整条听写栈，而不是在结果页上继续压栈
     private func startNewRound(words: [Word], book: WordBook, tracksPlan: Bool) {
+        // 开新轮：清掉该词库旧的续接存档，避免新会话又恢复到上一轮
+        ActiveSessionStore.shared.clear(bookID: book.id)
+        let key = "dictation|\(book.id.uuidString)|result|\(tracksPlan)|\(session.inputMode.rawValue)|\(session.speakMode.rawValue)"
         flow.start(book: book,
                    words: words,
                    inputMode: session.inputMode,
                    speakMode: session.speakMode,
-                   tracksPlan: tracksPlan)
+                   tracksPlan: tracksPlan,
+                   sessionKey: key)
     }
 
     // MARK: - 概要卡

@@ -48,12 +48,13 @@ struct ContentView: View {
     @ViewBuilder
     private func destination(for route: DictationFlowController.Route) -> some View {
         switch route {
-        case .dictation(let book, let words, let inputMode, let speakMode, let tracksPlan):
+        case .dictation(let book, let words, let inputMode, let speakMode, let tracksPlan, let sessionKey):
             DictationView(book: book,
                           words: words,
                           inputMode: inputMode,
                           speakMode: speakMode,
-                          tracksPlan: tracksPlan)
+                          tracksPlan: tracksPlan,
+                          sessionKey: sessionKey)
         case .wordBookSelection(let book):
             WordBookSelectionView(preselectedBook: book)
         case .pronunciationSetup:
@@ -80,7 +81,8 @@ final class DictationFlowController: ObservableObject {
                        words: [Word],
                        inputMode: QuizItem.InputMode,
                        speakMode: QuizSession.SpeakMode,
-                       tracksPlan: Bool)
+                       tracksPlan: Bool,
+                       sessionKey: String?)
         case wordBookSelection(WordBook?)
         case pronunciationSetup
         case slideshowSetup
@@ -106,7 +108,8 @@ final class DictationFlowController: ObservableObject {
                words: [Word],
                inputMode: QuizItem.InputMode,
                speakMode: QuizSession.SpeakMode,
-               tracksPlan: Bool) {
+               tracksPlan: Bool,
+               sessionKey: String? = nil) {
         guard !words.isEmpty else { return }
         selectedTab = 0
         dictationPath = NavigationPath()
@@ -115,7 +118,8 @@ final class DictationFlowController: ObservableObject {
                                              words: words,
                                              inputMode: inputMode,
                                              speakMode: speakMode,
-                                             tracksPlan: tracksPlan))
+                                             tracksPlan: tracksPlan,
+                                             sessionKey: sessionKey))
     }
 
     /// 结果页「返回首页」：直接回到听写首页，不再经过上一轮的最后一词
