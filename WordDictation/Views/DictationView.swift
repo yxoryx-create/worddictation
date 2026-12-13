@@ -395,7 +395,7 @@ struct DictationView: View {
 
                     Text("提示剩余 \(vm.hintRemaining) / \(DictationViewModel.hintLimit) 次（本轮）")
                         .font(.caption2)
-                        .foregroundStyle(vm.hintRemaining > 0 ? .secondary : .orange)
+                        .foregroundStyle(vm.hintRemaining > 0 ? Color.secondary : Color.orange)
 
                     if vm.hintRemaining <= 0 {
                         Button {
