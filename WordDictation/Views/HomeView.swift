@@ -14,13 +14,38 @@ struct HomeView: View {
                 VStack(spacing: 20) {
                     headerCard
                     statsCard
-                    quickStartSection
                 }
                 .padding()
                 .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
                 .listRowSeparator(.hidden)
                 .listRowBackground(Color.clear)
             }
+
+            // 每个快捷入口必须是独立的 List row。
+            // 一个 row 里放多个 NavigationLink 时，整行会被合并成单一点击区，
+            // 点任意位置都跳到同一个目标（曾导致点任何模块都进导入页）。
+            Section {
+                quickEntry(icon: "play.circle.fill", title: "开始听写",
+                           subtitle: "选词库 → 选范围 → 开始", highlighted: true) {
+                    WordBookSelectionView()
+                }
+                quickEntry(icon: "mic.fill", title: "发音跟读",
+                           subtitle: "看中文读英文 · 语音识别匹配") {
+                    PronunciationSetupView()
+                }
+                quickEntry(icon: "rectangle.on.rectangle.angled", title: "幻灯片展示",
+                           subtitle: "整屏学习 · 自动播放朗读") {
+                    SlideshowSetupView()
+                }
+                quickEntry(icon: "square.and.arrow.down", title: "导入自定义词库") {
+                    ImportView()
+                }
+            } header: {
+                Text("快速开始")
+                    .font(.headline)
+                    .padding(.horizontal, 16)
+            }
+
             librarySection
         }
         .listStyle(.plain)
@@ -96,98 +121,42 @@ struct HomeView: View {
 
     // MARK: - 快速开始
 
-    private var quickStartSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("快速开始")
-                .font(.headline)
-            NavigationLink {
-                WordBookSelectionView()
-            } label: {
-                HStack {
-                    Image(systemName: "play.circle.fill")
-                        .font(.title2)
-                    VStack(alignment: .leading) {
-                        Text("开始听写")
-                            .font(.body.weight(.semibold))
-                        Text("选词库 → 选范围 → 开始")
+    /// 单个快捷入口 = 单个 List row，内部只含一个 NavigationLink
+    private func quickEntry<Destination: View>(
+        icon: String,
+        title: String,
+        subtitle: String? = nil,
+        highlighted: Bool = false,
+        @ViewBuilder destination: () -> Destination
+    ) -> some View {
+        NavigationLink {
+            destination()
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: icon)
+                    .font(highlighted ? .title2 : .title3)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(.body.weight(highlighted ? .semibold : .regular))
+                    if let subtitle = subtitle {
+                        Text(subtitle)
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
-                    Spacer()
-                    Image(systemName: "chevron.right")
-                        .foregroundStyle(.tertiary)
                 }
-                .padding()
-                .background(Color.blue)
-                .foregroundStyle(.white)
-                .clipShape(RoundedRectangle(cornerRadius: 14))
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .foregroundStyle(.tertiary)
             }
-            .buttonStyle(.plain)
-
-            NavigationLink {
-                PronunciationSetupView()
-            } label: {
-                HStack {
-                    Image(systemName: "mic.fill")
-                        .font(.title3)
-                    VStack(alignment: .leading) {
-                        Text("发音跟读")
-                            .font(.body.weight(.semibold))
-                        Text("看中文读英文 · 语音识别匹配")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Image(systemName: "chevron.right")
-                        .foregroundStyle(.tertiary)
-                }
-                .padding()
-                .background(Color(.secondarySystemBackground))
-                .clipShape(RoundedRectangle(cornerRadius: 14))
-            }
-            .buttonStyle(.plain)
-
-            NavigationLink {
-                SlideshowSetupView()
-            } label: {
-                HStack {
-                    Image(systemName: "rectangle.on.rectangle.angled")
-                        .font(.title3)
-                    VStack(alignment: .leading) {
-                        Text("幻灯片展示")
-                            .font(.body)
-                        Text("整屏学习 · 自动播放朗读")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Image(systemName: "chevron.right")
-                        .foregroundStyle(.tertiary)
-                }
-                .padding()
-                .background(Color(.secondarySystemBackground))
-                .clipShape(RoundedRectangle(cornerRadius: 14))
-            }
-            .buttonStyle(.plain)
-
-            NavigationLink {
-                ImportView()
-            } label: {
-                HStack {
-                    Image(systemName: "square.and.arrow.down")
-                        .font(.title3)
-                    Text("导入自定义词库")
-                        .font(.body)
-                    Spacer()
-                    Image(systemName: "chevron.right")
-                        .foregroundStyle(.tertiary)
-                }
-                .padding()
-                .background(Color(.secondarySystemBackground))
-                .clipShape(RoundedRectangle(cornerRadius: 14))
-            }
-            .buttonStyle(.plain)
+            .padding()
+            .background(highlighted ? Color.blue : Color(.secondarySystemBackground))
+            .foregroundStyle(highlighted ? Color.white : Color.primary)
+            .clipShape(RoundedRectangle(cornerRadius: 14))
         }
+        .buttonStyle(.plain)
+        .listRowInsets(EdgeInsets(top: 5, leading: 16, bottom: 5, trailing: 16))
+        .listRowSeparator(.hidden)
+        .listRowBackground(Color.clear)
     }
 
     // MARK: - 词库列表
