@@ -290,10 +290,10 @@ struct DictationView: View {
 
     // MARK: - 反馈区
 
+    @ViewBuilder
     private func feedbackArea(compact: Bool) -> some View {
-        Group {
-            if let correct = vm.currentItem.isCorrect {
-                VStack(spacing: compact ? 6 : 8) {
+        if let correct = vm.currentItem.isCorrect {
+            VStack(spacing: compact ? 6 : 8) {
                     if correct {
                         Label("正确！", systemImage: "checkmark.seal.fill")
                             .font(compact ? .title3.bold() : .title2.bold())
@@ -409,7 +409,6 @@ struct DictationView: View {
                     }
                 }
             }
-        }
     }
 
     // MARK: - 操作按钮
