@@ -15,6 +15,23 @@ final class TrainingProgressStore: ObservableObject {
         var queue: [String] = []
         var index: Int = 0
         var completed: [String] = []
+        /// 本组累计使用的提示次数。退出后继续剩余词时沿用，整组结束/重开才清零。
+        var hintUsed: Int = 0
+
+        enum CodingKeys: String, CodingKey {
+            case queue, index, completed, hintUsed
+        }
+
+        /// 兼容旧版本存档（没有 hintUsed 字段），不能因缺字段导致整份进度丢失
+        init() {}
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            queue = try container.decodeIfPresent([String].self, forKey: .queue) ?? []
+            index = try container.decodeIfPresent(Int.self, forKey: .index) ?? 0
+            completed = try container.decodeIfPresent([String].self, forKey: .completed) ?? []
+            hintUsed = try container.decodeIfPresent(Int.self, forKey: .hintUsed) ?? 0
+        }
     }
 
     private struct Snapshot: Codable {
@@ -83,6 +100,7 @@ final class TrainingProgressStore: ObservableObject {
         guard !picked.isEmpty else { return [] }
         progress.queue = picked.map(Self.key)
         progress.index = 0
+        progress.hintUsed = 0
         modes[mode.rawValue] = progress
         snapshot.days[day] = modes
         save()
@@ -100,7 +118,39 @@ final class TrainingProgressStore: ObservableObject {
         if progress.index >= progress.queue.count {
             progress.queue = []
             progress.index = 0
+            progress.hintUsed = 0
         }
+        modes[mode.rawValue] = progress
+        snapshot.days[day] = modes
+        save()
+    }
+
+    /// 当前组已用提示次数（未跟踪计划时返回 0）
+    func hintUsed(mode: Mode) -> Int {
+        snapshot.days[Self.dayKey()]?[mode.rawValue]?.hintUsed ?? 0
+    }
+
+    /// 持久化提示使用次数：中途退出再进入剩余词，额度不会刷新
+    func setHintUsed(_ count: Int, mode: Mode) {
+        let day = Self.dayKey()
+        guard var modes = snapshot.days[day], var progress = modes[mode.rawValue] else { return }
+        progress.hintUsed = max(0, count)
+        modes[mode.rawValue] = progress
+        snapshot.days[day] = modes
+        save()
+    }
+
+    /// 提示用完后的「重新开始本轮」：整组从头开始，并从completed中移除本组词，
+    /// 这样下次 nextGroup 会重新取出完整的 30 词，且提示额度恢复为 3 次。
+    func restartCurrentGroup(mode: Mode) {
+        let day = Self.dayKey()
+        guard var modes = snapshot.days[day], var progress = modes[mode.rawValue] else { return }
+        for key in progress.queue {
+            progress.completed.removeAll { $0 == key }
+        }
+        progress.queue = []
+        progress.index = 0
+        progress.hintUsed = 0
         modes[mode.rawValue] = progress
         snapshot.days[day] = modes
         save()

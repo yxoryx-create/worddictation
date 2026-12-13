@@ -7,14 +7,9 @@ struct ResultView: View {
     @EnvironmentObject var historyStore: HistoryStore
     @EnvironmentObject var settings: SettingsStore
     @EnvironmentObject var trainingProgress: TrainingProgressStore
-    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject var flow: DictationFlowController
 
     let session: QuizSession
-
-    @State private var showRetry = false
-    @State private var retryWords: [Word] = []
-    @State private var retryBook: WordBook?
-    @State private var retryTracksPlan = false
 
     var body: some View {
         ScrollView {
@@ -33,15 +28,15 @@ struct ResultView: View {
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(true)
         .toolbar(.hidden, for: .tabBar)
-        .navigationDestination(isPresented: $showRetry) {
-            if !retryWords.isEmpty, let book = retryBook {
-                DictationView(book: book,
-                              words: retryWords,
-                              inputMode: session.inputMode,
-                              speakMode: session.speakMode,
-                              tracksPlan: retryTracksPlan)
-            }
-        }
+    }
+
+    /// 新一轮必须替换整条听写栈，而不是在结果页上继续压栈
+    private func startNewRound(words: [Word], book: WordBook, tracksPlan: Bool) {
+        flow.start(book: book,
+                   words: words,
+                   inputMode: session.inputMode,
+                   speakMode: session.speakMode,
+                   tracksPlan: tracksPlan)
     }
 
     // MARK: - 概要卡
@@ -156,13 +151,12 @@ struct ResultView: View {
 
     private var retryWrongSection: some View {
         Button {
-            retryWords = session.wrongItems.map { $0.word }
-            retryTracksPlan = false
-            retryBook = WordBook(name: "错题重练",
-                                 level: .custom,
-                                 words: retryWords,
-                                 isBuiltIn: false)
-            showRetry = true
+            let words = session.wrongItems.map { $0.word }
+            let book = WordBook(name: "错题重练",
+                                level: .custom,
+                                words: words,
+                                isBuiltIn: false)
+            startNewRound(words: words, book: book, tracksPlan: false)
         } label: {
             Label("重练错题（\(session.wrongItems.count) 词）",
                   systemImage: "arrow.clockwise")
@@ -182,13 +176,11 @@ struct ResultView: View {
                 if let book = libraryStore.book(by: session.bookId) {
                     let plan = ReviewStore.shared.dailyPlan(from: book.words,
                                                             newCount: settings.dailyNewWordCount)
-                    retryWords = trainingProgress.nextGroup(from: book,
-                                                            mode: .dictation,
-                                                            count: max(1, settings.dailyNewWordCount),
-                                                            plannedWords: plan)
-                    retryBook = book
-                    retryTracksPlan = true
-                    showRetry = !retryWords.isEmpty
+                    let words = trainingProgress.nextGroup(from: book,
+                                                           mode: .dictation,
+                                                           count: max(1, settings.dailyNewWordCount),
+                                                           plannedWords: plan)
+                    startNewRound(words: words, book: book, tracksPlan: true)
                 }
             } label: {
                 Label("进入下一轮（新词 + 复习）", systemImage: "arrow.right.circle.fill")
@@ -200,13 +192,12 @@ struct ResultView: View {
             Button {
                 // 再来一组：用同一词库重新随机
                 if let book = libraryStore.book(by: session.bookId) {
-                    retryWords = book.words.shuffled()
-                    retryTracksPlan = false
-                    retryBook = WordBook(name: "全词库随机",
-                                         level: .custom,
-                                         words: retryWords,
-                                         isBuiltIn: false)
-                    showRetry = true
+                    let words = book.words.shuffled()
+                    let randomBook = WordBook(name: "全词库随机",
+                                              level: .custom,
+                                              words: words,
+                                              isBuiltIn: false)
+                    startNewRound(words: words, book: randomBook, tracksPlan: false)
                 }
             } label: {
                 Label("再来一组（全词库随机）", systemImage: "shuffle")
@@ -216,7 +207,7 @@ struct ResultView: View {
             .buttonStyle(.bordered)
 
             Button {
-                dismiss()
+                flow.goHome()
             } label: {
                 Text("返回首页")
                     .frame(maxWidth: .infinity)

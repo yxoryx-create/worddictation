@@ -9,7 +9,7 @@ struct QuizItem: Codable, Identifiable, Hashable {
     var durationSeconds: Double
     var inputMode: InputMode     // 输入方式
 
-    enum InputMode: String, Codable {
+    enum InputMode: String, Codable, Hashable {
         case keyboard   = "keyboard"        // 键盘输入英文拼写
         case handwriting = "handwriting"    // 手写识别英文拼写
         case multipleChoice = "multiple_choice" // 出英文，选中文意思
@@ -29,7 +29,7 @@ struct QuizSession: Codable, Identifiable {
     var speakMode: SpeakMode
 
     /// 朗读模式
-    enum SpeakMode: String, Codable, CaseIterable, Identifiable {
+    enum SpeakMode: String, Codable, CaseIterable, Identifiable, Hashable {
         case wordOnly     = "word_only"      // 只读单词
         case wordAndMeaning = "word_meaning" // 单词 + 中文释义
         case wordAndExample = "word_example" // 单词 + 例句

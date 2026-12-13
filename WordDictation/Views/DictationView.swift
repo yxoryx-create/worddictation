@@ -10,6 +10,8 @@ struct DictationView: View {
     @EnvironmentObject var speech: SpeechService
     @EnvironmentObject var historyStore: HistoryStore
     @EnvironmentObject var trainingProgress: TrainingProgressStore
+    @EnvironmentObject var settings: SettingsStore
+    @EnvironmentObject var flow: DictationFlowController
     @Environment(\.dismiss) private var dismiss
 
     let book: WordBook
@@ -88,6 +90,14 @@ struct DictationView: View {
             vm.onCommitted = { _ in
                 guard shouldTrack else { return }
                 progressStore.completeCurrentWord(book: currentBook, mode: .dictation)
+            }
+            // 提示额度跟着训练计划的整组词走：续接剩余词时也沿用已用次数
+            if shouldTrack {
+                vm.hintUsed = progressStore.hintUsed(mode: .dictation)
+            }
+            vm.onHintUsageChanged = { used in
+                guard shouldTrack else { return }
+                progressStore.setHintUsed(used, mode: .dictation)
             }
             generateChoices()
             speakCurrent()
@@ -345,14 +355,29 @@ struct DictationView: View {
                                 .tint(.orange)
 
                                 Button {
-                                    showAnswer = true
+                                    revealAnswer()
                                 } label: {
                                     Label(showAnswer ? "已显示答案" : "查看答案",
                                           systemImage: "eye")
                                         .font(.subheadline)
                                 }
                                 .buttonStyle(.bordered)
-                                .disabled(showAnswer)
+                                .disabled(showAnswer || vm.hintRemaining <= 0)
+                            }
+
+                            Text("提示剩余 \(vm.hintRemaining) / \(DictationViewModel.hintLimit) 次（本轮）")
+                                .font(.caption2)
+                                .foregroundStyle(vm.hintRemaining > 0 ? Color.secondary : Color.orange)
+
+                            if vm.hintRemaining <= 0 {
+                                Button {
+                                    restartRound()
+                                } label: {
+                                    Label("提示已用完，重新开始本轮", systemImage: "arrow.counterclockwise")
+                                        .font(.caption)
+                                }
+                                .buttonStyle(.bordered)
+                                .tint(.orange)
                             }
                         }
                     }
@@ -498,14 +523,38 @@ struct DictationView: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.0, execute: work)
     }
 
-    /// 提示次数用完后重新开始本轮：重置本题作答与提示计数，从头再练一遍当前词表
+    /// 提示次数用完后的重新开始：
+    /// - 属于训练计划：整组（如 30 词）从头开始，提示额度恢复 3 次
+    /// - 非计划（错题重练 / 全词库随机）：只重开当前这组
     private func restartRound() {
         autoAdvanceWork?.cancel()
         autoAdvanceWork = nil
-        vm.restartRound()
-        resetInput()
-        generateChoices()
-        speakCurrent()
+        if tracksPlan {
+            trainingProgress.restartCurrentGroup(mode: .dictation)
+            let plan = ReviewStore.shared.dailyPlan(from: book.words,
+                                                    newCount: settings.dailyNewWordCount)
+            let words = trainingProgress.nextGroup(from: book,
+                                                   mode: .dictation,
+                                                   count: max(1, settings.dailyNewWordCount),
+                                                   plannedWords: plan)
+            guard !words.isEmpty else { return }
+            flow.start(book: book,
+                       words: words,
+                       inputMode: inputMode,
+                       speakMode: speakMode,
+                       tracksPlan: true)
+        } else {
+            vm.restartRound()
+            resetInput()
+            generateChoices()
+            speakCurrent()
+        }
+    }
+
+    /// 答错后查看答案：与提示释义/例句共用本轮 3 次额度，不能无限使用
+    private func revealAnswer() {
+        guard vm.consumeHint() else { return }
+        showAnswer = true
     }
 
     /// 答错后重新作答：清空本题状态与输入，画板解锁，答案重新折叠
@@ -569,6 +618,8 @@ final class DictationViewModel: ObservableObject {
 
     /// 本题定稿后通知外部推进训练计划
     var onCommitted: ((Word) -> Void)?
+    /// 提示额度变化时通知外部持久化（跟随训练计划的整组词）
+    var onHintUsageChanged: ((Int) -> Void)?
 
     /// 已把作答结果写入遗忘曲线的题目索引，避免重复写入
     private var committed = Set<Int>()
@@ -652,13 +703,21 @@ final class DictationViewModel: ObservableObject {
         showHint.toggle()
     }
 
+    /// 统一消耗一次提示额度（释义 / 例句 / 答错后查看答案共用 3 次额度）
+    @discardableResult
+    func consumeHint() -> Bool {
+        guard hintRemaining > 0 else { return false }
+        hintUsed += 1
+        onHintUsageChanged?(hintUsed)
+        return true
+    }
+
     /// 未作答时点「提示释义」消耗一次；已展开时收起不消耗
     func useHint() {
         if showHint {
             showHint = false
-        } else if hintRemaining > 0 {
+        } else if consumeHint() {
             showHint = true
-            hintUsed += 1
         }
     }
 
@@ -666,9 +725,8 @@ final class DictationViewModel: ObservableObject {
     func useExample() {
         if showExample {
             showExample = false
-        } else if hintRemaining > 0 {
+        } else if consumeHint() {
             showExample = true
-            hintUsed += 1
         }
     }
 
