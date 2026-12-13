@@ -178,12 +178,17 @@ struct ResultView: View {
             Button {
                 // 下一轮：新词 + 到期复习词（按当前每日新词数设置）
                 if let book = libraryStore.book(by: session.bookId) {
-                    let plan = ReviewStore.shared.dailyPlan(from: book.words,
-                                                            newCount: settings.dailyNewWordCount)
+                    let reviewPool = ReviewStore.shared.allKnownWords
+                    let plan = ReviewStore.shared.dailyPlan(
+                        newWordsFrom: book.words,
+                        reviewPool: reviewPool,
+                        newCount: settings.dailyNewWordCount
+                    )
                     let words = trainingProgress.nextGroup(from: book,
                                                            mode: .dictation,
                                                            count: max(1, settings.dailyNewWordCount),
-                                                           plannedWords: plan)
+                                                           plannedWords: plan,
+                                                           wordPool: reviewPool.isEmpty ? book.words : reviewPool)
                     startNewRound(words: words, book: book, tracksPlan: true)
                 }
             } label: {

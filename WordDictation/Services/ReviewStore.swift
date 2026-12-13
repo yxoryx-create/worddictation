@@ -103,14 +103,45 @@ final class ReviewStore: ObservableObject {
         return r.repetition == 0
     }
 
-    /// 生成“今日计划”：总题数严格等于设置里的数量。
-    /// 到期复习词优先安排（保证遗忘曲线生效），剩余名额补新词/待重学词。
-    func dailyPlan(from words: [Word], newCount: Int) -> [Word] {
+    /// 生成“今日计划”：新词严格等于设置数量，复习词额外追加、不占新词名额。
+    /// 复习词从 reviewPool（全部词库）里取，实现跨词库共享复习。
+    /// - Parameters:
+    ///   - newWords: 当前词库的词，作为新词来源
+    ///   - reviewPool: 全部词库的词，作为复习词来源（跨词库）
+    ///   - newCount: 每日新词数量（只约束新词数，不影响复习词）
+    func dailyPlan(newWordsFrom newWords: [Word],
+                   reviewPool: [Word],
+                   newCount: Int) -> [Word] {
         let limit = max(0, newCount)
-        let review = Array(dueWords(from: words).prefix(limit))
-        let fresh = words.filter { isNew($0) || needsRelearn($0) }
-        let newWords = Array(fresh.prefix(max(0, limit - review.count)))
-        return review + newWords
+        let fresh = newWords.filter { isNew($0) || needsRelearn($0) }
+        let pickedNew = Array(fresh.prefix(limit))
+        let review = dueWords(from: reviewPool)
+        // 复习词与新词互斥（新词无复习记录/间隔归零，复习词 repetition>0），保险去重
+        let reviewKeys = Set(review.map { normalizedKey($0.spelling) })
+        let uniqueNew = pickedNew.filter { !reviewKeys.contains(normalizedKey($0.spelling)) }
+        return uniqueNew + review
+    }
+
+    /// 便利重载：复习池与新词来源相同（单库场景）
+    func dailyPlan(from words: [Word], newCount: Int) -> [Word] {
+        dailyPlan(newWordsFrom: words, reviewPool: words, newCount: newCount)
+    }
+
+    /// 跨词库今日计划：新词来自当前词库，复习词来自全部词库。
+    /// 任意词库有到期词都要复习，与当前正在学哪个词库无关。
+    func dailyPlanAcrossBooks(from words: [Word], newCount: Int) -> [Word] {
+        dailyPlan(newWordsFrom: words, reviewPool: allKnownWords, newCount: newCount)
+    }
+
+    /// 全部词库中的词，作为跨词库复习池
+    var allKnownWords: [Word] {
+        WordLibraryStore.shared.allBooks.flatMap { $0.words }
+    }
+
+    /// 今天复习过的词数（含答对/答错，按最近复习时间统计）
+    var reviewedTodayCount: Int {
+        let cal = Calendar.current
+        return reviews.values.filter { cal.isDateInToday($0.lastReviewedAt) }.count
     }
 
     /// 从词库中取出所有到期词，按到期时间从早到晚

@@ -5,7 +5,10 @@ struct HomeView: View {
 
     @EnvironmentObject var libraryStore: WordLibraryStore
     @EnvironmentObject var historyStore: HistoryStore
+    @EnvironmentObject var settings: SettingsStore
     @EnvironmentObject var flow: DictationFlowController
+
+    @ObservedObject private var reviewStore = ReviewStore.shared
 
     @State private var bookToDelete: WordBook?
 
@@ -87,25 +90,48 @@ struct HomeView: View {
 
     // MARK: - 统计卡
 
+    /// 今日已听写：今天完成的题数；今日已复习：今天答对的词数；
+    /// 需听写：今日计划剩余的新词数；需复习：全部词库到期的复习词数。
     private var statsCard: some View {
-        HStack(spacing: 12) {
-            statCell(title: "总题数", value: "\(historyStore.totalAnswered)")
-            statCell(title: "正确数", value: "\(historyStore.totalCorrect)")
-            statCell(title: "准确率", value: percent(historyStore.averageAccuracy))
+        VStack(spacing: 12) {
+            HStack(spacing: 12) {
+                statCell(title: "今日已听写", value: "\(historyStore.todayAnswered)", color: .blue)
+                statCell(title: "今日已复习", value: "\(historyStore.todayCorrect)", color: .green)
+            }
+            HStack(spacing: 12) {
+                statCell(title: "需听写", value: "\(newWordsDueToday)", color: .orange)
+                statCell(title: "需复习", value: "\(reviewDueCount)", color: .purple)
+            }
+            HStack(spacing: 12) {
+                statCell(title: "累计听写", value: "\(historyStore.totalAnswered)", color: .blue)
+                statCell(title: "总准确率", value: percent(historyStore.averageAccuracy), color: .blue)
+            }
         }
     }
 
-    private func statCell(title: String, value: String) -> some View {
+    /// 今日还需听写的新词数：当前词库尚未学过/需重学的词，最多取每日设置数量
+    private var newWordsDueToday: Int {
+        let fresh = libraryStore.allBooks.flatMap { $0.words }
+            .filter { reviewStore.isNew($0) || reviewStore.needsRelearn($0) }
+        return min(fresh.count, settings.dailyNewWordCount)
+    }
+
+    /// 需复习：全部词库中按遗忘曲线到期的词（跨词库）
+    private var reviewDueCount: Int {
+        reviewStore.dueCount(in: reviewStore.allKnownWords)
+    }
+
+    private func statCell(title: String, value: String, color: Color) -> some View {
         VStack(spacing: 6) {
             Text(value)
                 .font(.title3.bold())
-                .foregroundStyle(.blue)
+                .foregroundStyle(color)
             Text(title)
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 14)
+        .padding(.vertical, 12)
         .background(Color(.secondarySystemBackground))
         .clipShape(RoundedRectangle(cornerRadius: 12))
     }

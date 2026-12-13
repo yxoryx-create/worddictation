@@ -95,4 +95,19 @@ final class HistoryStore: ObservableObject {
     var averageAccuracy: Double {
         totalAnswered == 0 ? 0 : Double(totalCorrect) / Double(totalAnswered)
     }
+
+    /// 今天完成的听写会话（北京时间按自然日）
+    var todaySessions: [QuizSession] {
+        let cal = Calendar(identifier: .gregorian)
+        return sessions.filter { s in
+            guard let finished = s.finishedAt else { return false }
+            return cal.isDate(finished, inSameDayAs: Date())
+        }
+    }
+
+    /// 今日已听写题数
+    var todayAnswered: Int { todaySessions.reduce(0) { $0 + $1.total } }
+
+    /// 今日答对题数（= 今日已复习正确的词数）
+    var todayCorrect: Int { todaySessions.reduce(0) { $0 + $1.correctCount } }
 }

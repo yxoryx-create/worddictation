@@ -16,10 +16,10 @@ struct SettingsView: View {
                                value: $settings.dailyNewWordCount,
                                range: 1...9999,
                                unit: "个")
-                Text("当天听写总题数 = 该数量；到期复习词优先安排，剩余名额补新词。完成后可继续下一轮。")
+                Text("该数量 = 每日新词数，不含复习词；到期复习词在所有词库间共享、额外追加。完成后可继续下一轮。")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                Text("该数量只作用于听写的「每日计划」；发音跟读、幻灯片展示在各自模块内单独设置范围。")
+                Text("该数量只作用于听写的「每日计划」；发音跟读、幻灯片展示在各自模块内单独设置范围。切换词库会重置未完成的轮次。")
                     .font(.caption2)
                     .foregroundStyle(.tertiary)
 
@@ -92,7 +92,7 @@ struct SettingsView: View {
 
             Section("关于") {
                 LabeledContent("应用名称", value: "单词听写")
-                LabeledContent("版本", value: "1.0.9")
+                LabeledContent("版本", value: "1.1.0")
                 LabeledContent("技术栈", value: "SwiftUI + AVSpeech + Speech + Vision + 自绘画板")
             }
 

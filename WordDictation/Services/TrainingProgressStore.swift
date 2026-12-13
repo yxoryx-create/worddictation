@@ -60,15 +60,17 @@ final class TrainingProgressStore: ObservableObject {
     func nextGroup(from book: WordBook,
                    mode: Mode,
                    count: Int,
-                   plannedWords: [Word]) -> [Word] {
+                   plannedWords: [Word],
+                   wordPool: [Word]? = nil) -> [Word] {
         guard count > 0, !book.words.isEmpty else { return [] }
         let day = Self.dayKey()
-        let bookKey = book.id.uuidString
+        // 复习词可能来自其它词库（跨词库复习），队列还原要用全局词池
+        let pool = wordPool ?? book.words
         var modes = snapshot.days[day] ?? [:]
         var progress = modes[mode.rawValue] ?? Progress()
-        progress.queue = progress.queue.filter { key in book.words.contains { Self.key($0) == key } }
+        progress.queue = progress.queue.filter { key in pool.contains { Self.key($0) == key } }
         progress.completed = Array(Set(progress.completed)).filter { key in
-            book.words.contains { Self.key($0) == key }
+            pool.contains { Self.key($0) == key }
         }
         if progress.index > progress.queue.count { progress.index = 0 }
 
@@ -78,7 +80,7 @@ final class TrainingProgressStore: ObservableObject {
             modes[mode.rawValue] = progress
             snapshot.days[day] = modes
             save()
-            return remaining.compactMap { key in book.words.first { Self.key($0) == key } }
+            return remaining.compactMap { key in pool.first { Self.key($0) == key } }
         }
 
         let base = plannedWords.isEmpty ? book.words : plannedWords
@@ -114,12 +116,15 @@ final class TrainingProgressStore: ObservableObject {
     func currentGroup(from book: WordBook,
                       mode: Mode,
                       count: Int,
-                      plannedWords: [Word]) -> (words: [Word], startIndex: Int) {
-        _ = nextGroup(from: book, mode: mode, count: count, plannedWords: plannedWords)
+                      plannedWords: [Word],
+                      wordPool: [Word]? = nil) -> (words: [Word], startIndex: Int) {
+        _ = nextGroup(from: book, mode: mode, count: count,
+                      plannedWords: plannedWords, wordPool: wordPool)
         guard let progress = snapshot.days[Self.dayKey()]?[mode.rawValue],
               !progress.queue.isEmpty else { return ([], 0) }
+        let pool = wordPool ?? book.words
         let words = progress.queue.compactMap { key in
-            book.words.first { Self.key($0) == key }
+            pool.first { Self.key($0) == key }
         }
         return (words, min(progress.index, words.count))
     }

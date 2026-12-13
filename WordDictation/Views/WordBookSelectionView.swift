@@ -50,11 +50,20 @@ struct WordBookSelectionView: View {
         libraryStore.allBooks.first { $0.id == selectedBookId }
     }
 
-    /// 选择词库时同步记住，供下次进入及其它模块复用
+    /// 选择词库时同步记住，供下次进入及其它模块复用。
+    /// 真正切换词库（非首次设定）时重置旧词库未完成的轮次：
+    /// 清掉进行中的听写会话存档 + 三种训练进度，避免旧进度串到新词库。
     private var selectedBookBinding: Binding<UUID?> {
         Binding(
             get: { selectedBookId },
             set: { newValue in
+                if let oldID = selectedBookId, let newID = newValue, oldID != newID,
+                   let oldBook = libraryStore.book(by: oldID) {
+                    ActiveSessionStore.shared.clear(bookID: oldBook.id)
+                    trainingProgress.clear(book: oldBook, mode: .dictation)
+                    trainingProgress.clear(book: oldBook, mode: .pronunciation)
+                    trainingProgress.clear(book: oldBook, mode: .slideshow)
+                }
                 selectedBookId = newValue
                 if let id = newValue, let book = libraryStore.book(by: id) {
                     settings.rememberBook(book)
@@ -128,9 +137,9 @@ struct WordBookSelectionView: View {
             switch rangeMode {
             case .daily:
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("今日共 \(dailyPlanCount()) 题（到期复习优先 + 新词补足）")
+                    Text("今日共 \(dailyPlanCount()) 题（新词 \(min(newWordCount(in: selectedBook), settings.dailyNewWordCount)) + 跨词库复习 \(ReviewStore.shared.dueCount(in: ReviewStore.shared.allKnownWords))）")
                         .font(.caption)
-                    Text("新词 \(newWordCount(in: selectedBook)) 个 · 待复习 \(ReviewStore.shared.dueCount(in: selectedBook?.words ?? [])) 个，共 \(dailyPlanCount()) 题")
+                    Text("新词数按设置（不含复习词）；复习词来自全部词库，任意词库到期都要复习")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                     Text("每日新词数量可在「设置」中用文本框输入（仅影响听写）")
@@ -143,9 +152,9 @@ struct WordBookSelectionView: View {
                     .foregroundStyle(.secondary)
             case .due:
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("当前到期 \(ReviewStore.shared.dueCount(in: selectedBook?.words ?? [])) 词")
+                    Text("全部词库到期 \(ReviewStore.shared.dueCount(in: ReviewStore.shared.allKnownWords)) 词")
                         .font(.caption)
-                    Text("答对的词按遗忘曲线安排下次出现，未到期的不参与")
+                    Text("跨词库共享复习：任意词库答对到期的词都在这里，与当前选择的词库无关")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 }
@@ -197,15 +206,20 @@ struct WordBookSelectionView: View {
                 if let saved = ActiveSessionStore.shared.resume(key: key) {
                     sessionWords = saved.session.items.map { $0.word }
                 } else if rangeMode == .daily {
-                    // daily：拿整组词（不是剩余词），让首轮进度分母是完整组数
+                    // daily：新词按设置数量 + 全部词库到期复习词（不占新词名额）
+                    let reviewPool = ReviewStore.shared.allKnownWords
+                    let plan = ReviewStore.shared.dailyPlan(
+                        newWordsFrom: book.words,
+                        reviewPool: reviewPool,
+                        newCount: settings.dailyNewWordCount
+                    )
+                    // 拿整组词（不是剩余词），让首轮进度分母是完整组数；词池用全部词库以容纳跨库复习词
                     let group = trainingProgress.currentGroup(
                         from: book,
                         mode: .dictation,
                         count: max(1, settings.dailyNewWordCount),
-                        plannedWords: ReviewStore.shared.dailyPlan(
-                            from: book.words,
-                            newCount: settings.dailyNewWordCount
-                        )
+                        plannedWords: plan,
+                        wordPool: reviewPool.isEmpty ? book.words : reviewPool
                     )
                     sessionWords = group.words
                 } else {
@@ -251,16 +265,21 @@ struct WordBookSelectionView: View {
 
     private func dailyPlanCount() -> Int {
         guard let book = selectedBook else { return 0 }
-        return ReviewStore.shared.dailyPlan(from: book.words,
-                                            newCount: settings.dailyNewWordCount).count
+        return ReviewStore.shared.dailyPlan(
+            newWordsFrom: book.words,
+            reviewPool: ReviewStore.shared.allKnownWords,
+            newCount: settings.dailyNewWordCount
+        ).count
     }
 
     private func pickedWords(from book: WordBook) -> [Word]? {
         switch rangeMode {
-        case .daily:  return ReviewStore.shared.dailyPlan(from: book.words,
-                                                          newCount: settings.dailyNewWordCount)
+        case .daily:  return ReviewStore.shared.dailyPlan(
+                                    newWordsFrom: book.words,
+                                    reviewPool: ReviewStore.shared.allKnownWords,
+                                    newCount: settings.dailyNewWordCount)
         case .all:    return book.words
-        case .due:    return ReviewStore.shared.dueWords(from: book.words)
+        case .due:    return ReviewStore.shared.dueWords(from: ReviewStore.shared.allKnownWords)
         case .slice:  return book.slice(from: rangeStart, to: rangeEnd)
         case .random: return book.random(randomCount)
         }

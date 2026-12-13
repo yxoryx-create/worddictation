@@ -589,12 +589,17 @@ struct DictationView: View {
             // 即将被新会话替换，阻止本视图 onDisappear 写回旧状态
             sessionArchived = true
             trainingProgress.restartCurrentGroup(mode: .dictation)
-            let plan = ReviewStore.shared.dailyPlan(from: book.words,
-                                                    newCount: settings.dailyNewWordCount)
+            let reviewPool = ReviewStore.shared.allKnownWords
+            let plan = ReviewStore.shared.dailyPlan(
+                newWordsFrom: book.words,
+                reviewPool: reviewPool,
+                newCount: settings.dailyNewWordCount
+            )
             let words = trainingProgress.nextGroup(from: book,
                                                    mode: .dictation,
                                                    count: max(1, settings.dailyNewWordCount),
-                                                   plannedWords: plan)
+                                                   plannedWords: plan,
+                                                   wordPool: reviewPool.isEmpty ? book.words : reviewPool)
             guard !words.isEmpty else { return }
             flow.start(book: book,
                        words: words,
