@@ -159,6 +159,22 @@ struct DictationView: View {
         .background(Color(.systemBackground))
     }
 
+    // MARK: - 词库位置
+
+    /// 当前单词在原词库中的位置（1 起）。三种输入方式定稿后统一展示，
+    /// 便于用户回到词库快速定位这个词；找不到（临时词库/异常）时显示占位。
+    private var currentWordPositionText: String {
+        let total = book.words.count
+        guard total > 0 else { return "" }
+        let word = vm.currentWord
+        let idx = book.words.firstIndex { $0.id == word.id }
+            ?? book.words.firstIndex { $0.spelling == word.spelling }
+        if let idx = idx {
+            return "词库位置：第 \(idx + 1) / \(total) 词"
+        }
+        return "词库位置：— / \(total) 词"
+    }
+
     // MARK: - 题目头部（默认隐藏词义，仅在提示或答错后展示）
 
     private func questionHeader(compact: Bool) -> some View {
@@ -304,6 +320,10 @@ struct DictationView: View {
     private func feedbackArea(compact: Bool) -> some View {
         if let correct = vm.currentItem.isCorrect {
             VStack(spacing: compact ? 6 : 8) {
+                    // 提交最终答案后显示该词在原词库中的位置（键盘/手写/选择通用）
+                    Text(currentWordPositionText)
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.blue)
                     if correct {
                         Label("正确！", systemImage: "checkmark.seal.fill")
                             .font(compact ? .title3.bold() : .title2.bold())
