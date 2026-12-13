@@ -27,32 +27,19 @@ struct WordBookSelectionView: View {
 
     /// 听写设置全部走 SettingsStore 持久化，进入/退出不再重置
     private var rangeMode: RangeMode {
-        get { RangeMode(rawValue: settings.dictationRangeMode) ?? .daily }
-        set { settings.dictationRangeMode = newValue.rawValue }
+        RangeMode(rawValue: settings.dictationRangeMode) ?? .daily
     }
     private var rangeModeBinding: Binding<RangeMode> {
-        Binding(get: { self.rangeMode }, set: { self.rangeMode = $0 })
+        Binding(
+            get: { RangeMode(rawValue: settings.dictationRangeMode) ?? .daily },
+            set: { settings.dictationRangeMode = $0.rawValue }
+        )
     }
-    private var rangeStart: Int {
-        get { settings.dictationRangeStart }
-        set { settings.dictationRangeStart = newValue }
-    }
-    private var rangeEnd: Int {
-        get { settings.dictationRangeEnd }
-        set { settings.dictationRangeEnd = newValue }
-    }
-    private var randomCount: Int {
-        get { settings.dictationRandomCount }
-        set { settings.dictationRandomCount = newValue }
-    }
-    private var inputMode: QuizItem.InputMode {
-        get { settings.inputMode }
-        set { settings.inputMode = newValue }
-    }
-    private var speakMode: QuizSession.SpeakMode {
-        get { settings.speakMode }
-        set { settings.speakMode = newValue }
-    }
+    private var rangeStart: Int { settings.dictationRangeStart }
+    private var rangeEnd: Int { settings.dictationRangeEnd }
+    private var randomCount: Int { settings.dictationRandomCount }
+    private var inputMode: QuizItem.InputMode { settings.inputMode }
+    private var speakMode: QuizSession.SpeakMode { settings.speakMode }
 
     init(preselectedBook: WordBook? = nil) {
         self.preselectedBook = preselectedBook
@@ -162,17 +149,17 @@ struct WordBookSelectionView: View {
                 }
             case .slice:
                 NumberInputRow(title: "起始序号",
-                               value: Binding(get: { self.rangeStart }, set: { self.rangeStart = $0 }),
+                               value: $settings.dictationRangeStart,
                                range: 1...max(1, selectedBook?.count ?? 1))
                 NumberInputRow(title: "结束序号",
-                               value: Binding(get: { self.rangeEnd }, set: { self.rangeEnd = $0 }),
+                               value: $settings.dictationRangeEnd,
                                range: 1...max(1, selectedBook?.count ?? 1))
                 Text("共 \(selectedBook?.count ?? 0) 词，序号越界自动收敛")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             case .random:
                 NumberInputRow(title: "抽取词数",
-                               value: Binding(get: { self.randomCount }, set: { self.randomCount = $0 }),
+                               value: $settings.dictationRandomCount,
                                range: 1...max(1, selectedBook?.count ?? 1), unit: "词")
             }
         }
@@ -241,9 +228,9 @@ struct WordBookSelectionView: View {
         }
         // 输入方式/朗读内容/范围均已在 SettingsStore 中持久化，这里只做越界收敛
         if let book = selectedBook {
-            if rangeEnd > book.count { rangeEnd = book.count }
-            if rangeStart > book.count { rangeStart = 1 }
-            if randomCount > book.count { randomCount = book.count }
+            if settings.dictationRangeEnd > book.count { settings.dictationRangeEnd = book.count }
+            if settings.dictationRangeStart > book.count { settings.dictationRangeStart = 1 }
+            if settings.dictationRandomCount > book.count { settings.dictationRandomCount = book.count }
         }
     }
 

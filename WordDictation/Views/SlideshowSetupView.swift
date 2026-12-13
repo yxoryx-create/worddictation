@@ -127,10 +127,10 @@ struct SlideshowSetupView: View {
             }
 
             Section("显示内容") {
-                Toggle("单词", isOn: boolBinding({ self.showWord }, set: { self.showWord = $0 }))
-                Toggle("音标", isOn: boolBinding({ self.showPhonetic }, set: { self.showPhonetic = $0 }))
-                Toggle("词义", isOn: boolBinding({ self.showMeaning }, set: { self.showMeaning = $0 }))
-                Toggle("例句", isOn: boolBinding({ self.showExample }, set: { self.showExample = $0 }))
+                Toggle("单词", isOn: $settings.slideshowShowWord)
+                Toggle("音标", isOn: $settings.slideshowShowPhonetic)
+                Toggle("词义", isOn: $settings.slideshowShowMeaning)
+                Toggle("例句", isOn: $settings.slideshowShowExample)
             }
 
             Section("显示字号") {
@@ -156,11 +156,11 @@ struct SlideshowSetupView: View {
             }
 
             Section("朗读与播放") {
-                Toggle("朗读", isOn: boolBinding({ self.speakEnabled }, set: { self.speakEnabled = $0 }))
-                Toggle("自动播放", isOn: boolBinding({ self.autoPlay }, set: { self.autoPlay = $0 }))
+                Toggle("朗读", isOn: $settings.slideshowSpeakEnabled)
+                Toggle("自动播放", isOn: $settings.slideshowAutoPlay)
                 if autoPlay {
                     Stepper("每 \(intervalSeconds) 秒切换",
-                            value: Binding(get: { self.intervalSeconds }, set: { self.intervalSeconds = $0 }),
+                            value: $settings.slideshowIntervalSeconds,
                             in: 2...20)
                 }
             }
