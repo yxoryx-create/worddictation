@@ -15,6 +15,7 @@ struct SlideshowView: View {
     @State private var speakEnabled: Bool
     @State private var autoPlay: Bool
     @State private var intervalSeconds: Int
+    @State private var wordFontSize: Double
     @State private var timer: Timer? = nil
 
     @EnvironmentObject var speech: SpeechService
@@ -29,7 +30,8 @@ struct SlideshowView: View {
          showExample: Bool,
          speakEnabled: Bool,
          autoPlay: Bool,
-         intervalSeconds: Int) {
+         intervalSeconds: Int,
+         wordFontSize: Double = 64) {
         self.book = book
         self.words = words
         _showWord = State(initialValue: showWord)
@@ -39,6 +41,7 @@ struct SlideshowView: View {
         _speakEnabled = State(initialValue: speakEnabled)
         _autoPlay = State(initialValue: autoPlay)
         _intervalSeconds = State(initialValue: intervalSeconds)
+        _wordFontSize = State(initialValue: wordFontSize)
     }
 
     private var currentWord: Word {
@@ -121,8 +124,10 @@ struct SlideshowView: View {
     private func contentCard(compact: Bool) -> some View {
         VStack(spacing: compact ? 8 : 24) {
             if showWord && !currentWord.spelling.isEmpty {
+                // 横屏高度有限：按设定字号的 0.6 倍显示，保证用户调节在两种方向都生效
+                let displayed = compact ? max(22, wordFontSize * 0.6) : wordFontSize
                 Text(currentWord.spelling)
-                    .font(.system(size: compact ? 36 : 64, weight: .bold, design: .rounded))
+                    .font(.system(size: displayed, weight: .bold, design: .rounded))
                     .minimumScaleFactor(0.4)
                     .lineLimit(1)
             }

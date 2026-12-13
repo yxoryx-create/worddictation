@@ -43,18 +43,13 @@ final class WordLibraryStore: ObservableObject {
         allBooks.first { $0.id == id }
     }
 
-    /// 删除词库：内置仅隐藏（可恢复），自定义删除本地 JSON 文件
+    /// 删除词库：内置词库不可删除（始终保留），仅自定义词库删除本地 JSON 文件
     func deleteBook(_ book: WordBook) {
-        if book.isBuiltIn {
-            hiddenBuiltInLevels.insert(book.level)
-            saveHiddenBuiltIn()
-            builtInBooks.removeAll { $0.id == book.id }
-        } else {
-            deleteCustomBook(book)
-        }
+        guard !book.isBuiltIn else { return }
+        deleteCustomBook(book)
     }
 
-    /// 恢复所有被删除的内置词库
+    /// 恢复内置词库（兼容老版本曾隐藏过内置词库的数据）
     func restoreBuiltInBooks() {
         hiddenBuiltInLevels.removeAll()
         saveHiddenBuiltIn()

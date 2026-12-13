@@ -211,6 +211,9 @@ struct PronunciationView: View {
                 .padding(.top, 4)
             }
 
+            // 识别后回放对比：标准读音 vs 用户录音，供自我评判
+            playbackCompareBar
+
             Text("系统按识别文本匹配，不等同于专业发音评分。")
                 .font(.caption2)
                 .foregroundStyle(.secondary)
@@ -220,6 +223,42 @@ struct PronunciationView: View {
         .frame(maxWidth: .infinity)
         .background((viewModel.isCorrect == true ? Color.green : Color.orange).opacity(0.1))
         .clipShape(RoundedRectangle(cornerRadius: 14))
+    }
+
+    /// 标准读音 / 我的录音 双按钮回放，便于逐词对比评判
+    private var playbackCompareBar: some View {
+        VStack(spacing: 8) {
+            HStack(spacing: 10) {
+                Button {
+                    recognizer.stopRecordingPlayback()
+                    speech.speakWord(viewModel.currentWord.spelling)
+                } label: {
+                    Label("标准读音", systemImage: "speaker.wave.2.fill")
+                        .font(.caption.weight(.semibold))
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+                .tint(.blue)
+
+                Button {
+                    speech.stop()
+                    recognizer.playRecording()
+                } label: {
+                    Label(recognizer.isPlayingRecording ? "播放中…" : "我的录音",
+                          systemImage: recognizer.isPlayingRecording ? "waveform" : "mic.fill")
+                        .font(.caption.weight(.semibold))
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+                .tint(recognizer.recordedAudioURL == nil ? .gray : .green)
+                .disabled(recognizer.recordedAudioURL == nil)
+            }
+            Text("先听标准读音，再听自己的录音，对比后决定是否需要重读。")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+        }
+        .padding(.top, 6)
     }
 
     private var resultActions: some View {
@@ -247,9 +286,10 @@ struct PronunciationView: View {
 
             HStack(spacing: 12) {
                 Button {
-                    speech.speakWord(viewModel.currentWord.spelling)
+                    showAnswer.toggle()
                 } label: {
-                    Label("标准发音", systemImage: "speaker.wave.2.fill")
+                    Label(showAnswer ? "隐藏拼写" : "查看拼写",
+                          systemImage: showAnswer ? "eye.slash" : "eye")
                         .font(.caption)
                 }
                 .buttonStyle(.borderless)
@@ -279,6 +319,7 @@ struct PronunciationView: View {
 
     private func startRecording() {
         speech.stop()
+        recognizer.clearRecording()
         recognizer.requestPermission { granted in
             guard granted else { return }
             self.recognizer.start { text in
@@ -291,6 +332,8 @@ struct PronunciationView: View {
     private func retry() {
         recognizer.cancel()
         recognizer.clearError()
+        recognizer.clearRecording()
+        speech.stop()
         viewModel.retry()
         showAnswer = false
         showExample = false
@@ -320,6 +363,7 @@ struct PronunciationView: View {
     private func advance() {
         recognizer.cancel()
         recognizer.clearError()
+        recognizer.clearRecording()
         speech.stop()
         viewModel.next()
         showAnswer = false

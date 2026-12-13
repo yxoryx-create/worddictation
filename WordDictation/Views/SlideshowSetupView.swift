@@ -5,6 +5,7 @@ struct SlideshowSetupView: View {
 
     @EnvironmentObject var libraryStore: WordLibraryStore
     @EnvironmentObject var trainingProgress: TrainingProgressStore
+    @EnvironmentObject var settings: SettingsStore
 
     @State private var selectedBookId: UUID?
     @State private var rangeMode: RangeMode = .all
@@ -33,6 +34,18 @@ struct SlideshowSetupView: View {
         libraryStore.allBooks.first { $0.id == selectedBookId }
     }
 
+    private var bookBinding: Binding<UUID?> {
+        Binding(
+            get: { selectedBookId },
+            set: { newValue in
+                selectedBookId = newValue
+                if let id = newValue, let book = libraryStore.book(by: id) {
+                    settings.rememberBook(book)
+                }
+            }
+        )
+    }
+
     /// 当前范围内的词（默认全部）
     private var scopedWords: [Word] {
         guard let book = selectedBook else { return [] }
@@ -47,7 +60,7 @@ struct SlideshowSetupView: View {
     var body: some View {
         Form {
             Section("词库") {
-                Picker("选择词库", selection: $selectedBookId) {
+                Picker("选择词库", selection: bookBinding) {
                     ForEach(libraryStore.allBooks) { book in
                         Text("\(book.name) (\(book.count))").tag(book.id as UUID?)
                     }
@@ -90,6 +103,28 @@ struct SlideshowSetupView: View {
                 Toggle("音标", isOn: $showPhonetic)
                 Toggle("词义", isOn: $showMeaning)
                 Toggle("例句", isOn: $showExample)
+            }
+
+            Section("显示字号") {
+                VStack(alignment: .leading) {
+                    HStack {
+                        Text("单词字号")
+                        Spacer()
+                        Text("\(Int(settings.slideshowWordFontSize)) pt")
+                            .foregroundStyle(.secondary)
+                    }
+                    Slider(value: $settings.slideshowWordFontSize,
+                           in: 28...120, step: 2) {
+                        Text("单词字号")
+                    } minimumValueLabel: {
+                        Image(systemName: "textformat.size.smaller")
+                    } maximumValueLabel: {
+                        Image(systemName: "textformat.size.larger")
+                    }
+                    Text("只影响幻灯片里单词的大小；横屏会自动按比例缩小以防溢出。")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
             }
 
             Section("朗读与播放") {
@@ -143,13 +178,14 @@ struct SlideshowSetupView: View {
                           showExample: showExample,
                           speakEnabled: speakEnabled,
                           autoPlay: autoPlay,
-                          intervalSeconds: intervalSeconds)
+                          intervalSeconds: intervalSeconds,
+                          wordFontSize: settings.slideshowWordFontSize)
         }
     }
 
     private func setupDefaults() {
         if selectedBookId == nil {
-            selectedBookId = libraryStore.allBooks.first?.id
+            selectedBookId = settings.resolvedBookID(in: libraryStore.allBooks)
         }
         guard let count = selectedBook?.count, count > 0 else { return }
         // 切到指定范围时默认从全量起，用户按需在文本框里改

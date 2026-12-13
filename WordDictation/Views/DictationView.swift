@@ -298,10 +298,18 @@ struct DictationView: View {
                         Label("正确！", systemImage: "checkmark.seal.fill")
                             .font(compact ? .title3.bold() : .title2.bold())
                             .foregroundStyle(.green)
+                        // 答对后展示原始词与用户作答，便于核对，约 1 秒后自动进入下一词
+                        VStack(spacing: 2) {
+                            Text("单词：\(vm.currentWord.spelling)")
+                                .font(compact ? .subheadline.weight(.semibold) : .body.weight(.semibold))
+                            Text("你的作答：\(vm.currentItem.userAnswer)")
+                                .font(compact ? .caption : .subheadline)
+                                .foregroundStyle(.secondary)
+                        }
                         if let next = ReviewStore.shared.nextText(for: vm.currentWord) {
                             Text(next)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .font(.caption2)
+                                .foregroundStyle(.tertiary)
                         }
                     } else {
                         // 答错：默认不显示答案，先给重答机会
@@ -362,24 +370,43 @@ struct DictationView: View {
                 .background(correct ? Color.green.opacity(0.1) : Color.red.opacity(0.1))
                 .clipShape(RoundedRectangle(cornerRadius: 12))
             } else {
-                HStack(spacing: compact ? 12 : 16) {
-                    Button {
-                        vm.toggleHint()
-                    } label: {
-                        Label(vm.showHint ? "隐藏释义" : "提示释义",
-                              systemImage: vm.showHint ? "eye.slash" : "lightbulb")
-                            .font(compact ? .caption2 : .caption)
-                    }
-                    .buttonStyle(.borderless)
+                VStack(spacing: compact ? 6 : 10) {
+                    HStack(spacing: compact ? 12 : 16) {
+                        Button {
+                            vm.useHint()
+                        } label: {
+                            Label(vm.showHint ? "隐藏释义" : "提示释义",
+                                  systemImage: vm.showHint ? "eye.slash" : "lightbulb")
+                                .font(compact ? .caption2 : .caption)
+                        }
+                        .buttonStyle(.borderless)
+                        .disabled(!vm.showHint && vm.hintRemaining <= 0)
 
-                    Button {
-                        vm.showExample.toggle()
-                    } label: {
-                        Label(vm.showExample ? "隐藏例句" : "查看例句",
-                              systemImage: vm.showExample ? "eye.slash" : "doc.text")
-                            .font(compact ? .caption2 : .caption)
+                        Button {
+                            vm.useExample()
+                        } label: {
+                            Label(vm.showExample ? "隐藏例句" : "查看例句",
+                                  systemImage: vm.showExample ? "eye.slash" : "doc.text")
+                                .font(compact ? .caption2 : .caption)
+                        }
+                        .buttonStyle(.borderless)
+                        .disabled(!vm.showExample && vm.hintRemaining <= 0)
                     }
-                    .buttonStyle(.borderless)
+
+                    Text("提示剩余 \(vm.hintRemaining) / \(DictationViewModel.hintLimit) 次（本轮）")
+                        .font(.caption2)
+                        .foregroundStyle(vm.hintRemaining > 0 ? .secondary : .orange)
+
+                    if vm.hintRemaining <= 0 {
+                        Button {
+                            restartRound()
+                        } label: {
+                            Label("提示已用完，重新开始本轮", systemImage: "arrow.counterclockwise")
+                                .font(.caption)
+                        }
+                        .buttonStyle(.bordered)
+                        .tint(.orange)
+                    }
                 }
             }
         }
@@ -469,7 +496,17 @@ struct DictationView: View {
             self.nextOrFinish()
         }
         autoAdvanceWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.9, execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0, execute: work)
+    }
+
+    /// 提示次数用完后重新开始本轮：重置本题作答与提示计数，从头再练一遍当前词表
+    private func restartRound() {
+        autoAdvanceWork?.cancel()
+        autoAdvanceWork = nil
+        vm.restartRound()
+        resetInput()
+        generateChoices()
+        speakCurrent()
     }
 
     /// 答错后重新作答：清空本题状态与输入，画板解锁，答案重新折叠
@@ -522,6 +559,12 @@ final class DictationViewModel: ObservableObject {
     @Published var showHint: Bool = false
     @Published var showExample: Bool = false
     @Published var lastError: String?
+    /// 本轮提示（释义 + 例句）已用次数
+    @Published var hintUsed: Int = 0
+
+    /// 每轮提示（释义 + 例句合计）最多使用次数
+    static let hintLimit = 3
+    var hintRemaining: Int { max(0, DictationViewModel.hintLimit - hintUsed) }
 
     private let checker = AnswerChecker.default
 
@@ -605,8 +648,44 @@ final class DictationViewModel: ObservableObject {
         session.finishedAt = Date()
     }
 
+    /// 答对后查看释义不消耗次数（答案已揭晓，仅作复习）
     func toggleHint() {
         showHint.toggle()
+    }
+
+    /// 未作答时点「提示释义」消耗一次；已展开时收起不消耗
+    func useHint() {
+        if showHint {
+            showHint = false
+        } else if hintRemaining > 0 {
+            showHint = true
+            hintUsed += 1
+        }
+    }
+
+    /// 未作答时点「查看例句」消耗一次；已展开时收起不消耗
+    func useExample() {
+        if showExample {
+            showExample = false
+        } else if hintRemaining > 0 {
+            showExample = true
+            hintUsed += 1
+        }
+    }
+
+    /// 重新开始本轮：清空全部作答状态并重置提示次数，保留复习记录避免重复写入
+    func restartRound() {
+        guard total > 0 else { return }
+        for i in session.items.indices {
+            session.items[i].userAnswer = ""
+            session.items[i].isCorrect = nil
+        }
+        currentIndex = 0
+        keyboardAnswer = ""
+        showHint = false
+        showExample = false
+        lastError = nil
+        hintUsed = 0
     }
 
     private func advance() {

@@ -39,6 +39,19 @@ struct WordBookSelectionView: View {
         libraryStore.allBooks.first { $0.id == selectedBookId }
     }
 
+    /// 选择词库时同步记住，供下次进入及其它模块复用
+    private var selectedBookBinding: Binding<UUID?> {
+        Binding(
+            get: { selectedBookId },
+            set: { newValue in
+                selectedBookId = newValue
+                if let id = newValue, let book = libraryStore.book(by: id) {
+                    settings.rememberBook(book)
+                }
+            }
+        )
+    }
+
     var body: some View {
         Form {
             bookSection
@@ -73,7 +86,7 @@ struct WordBookSelectionView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             } else {
-                Picker("选择词库", selection: $selectedBookId) {
+                Picker("选择词库", selection: selectedBookBinding) {
                     ForEach(libraryStore.allBooks) { book in
                         Text("\(book.name) (\(book.count))").tag(book.id as UUID?)
                     }
@@ -193,7 +206,12 @@ struct WordBookSelectionView: View {
 
     private func setupDefaults() {
         if selectedBookId == nil {
-            selectedBookId = preselectedBook?.id ?? libraryStore.allBooks.first?.id
+            // 从词库行点进来用它预选；否则恢复上次保存的选择
+            let id = preselectedBook?.id ?? settings.resolvedBookID(in: libraryStore.allBooks)
+            selectedBookId = id
+            if let book = libraryStore.allBooks.first(where: { $0.id == id }) {
+                settings.rememberBook(book)
+            }
         }
         // 默认输入方式取自全局设置（默认手写）
         inputMode = settings.inputMode

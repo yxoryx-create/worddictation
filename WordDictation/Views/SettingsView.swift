@@ -60,14 +60,6 @@ struct SettingsView: View {
             }
 
             Section("词库管理") {
-                if libraryStore.hasHiddenBuiltInBooks {
-                    Button {
-                        libraryStore.restoreBuiltInBooks()
-                    } label: {
-                        Label("恢复内置词库", systemImage: "arrow.uturn.backward")
-                    }
-                }
-
                 ForEach(libraryStore.allBooks) { book in
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
@@ -79,26 +71,28 @@ struct SettingsView: View {
                         Spacer()
                     }
                     .swipeActions {
-                        Button(role: .destructive) {
-                            bookToDelete = book
-                        } label: {
-                            Label("删除", systemImage: "trash")
+                        if !book.isBuiltIn {
+                            Button(role: .destructive) {
+                                bookToDelete = book
+                            } label: {
+                                Label("删除", systemImage: "trash")
+                            }
                         }
                     }
                 }
                 if libraryStore.allBooks.isEmpty {
-                    Text("词库已全部删除，可恢复内置或导入自定义词库。")
+                    Text("暂无词库，可导入自定义词库。")
                         .foregroundStyle(.secondary)
                         .font(.caption)
                 }
-                Text("左滑词库可删除。内置词库删除后可恢复；自定义词库删除后不可恢复。")
+                Text("内置词库不可删除；左滑自定义词库可删除，删除后不可恢复。")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }
 
             Section("关于") {
                 LabeledContent("应用名称", value: "单词听写")
-                LabeledContent("版本", value: "1.0.3")
+                LabeledContent("版本", value: "1.0.4")
                 LabeledContent("技术栈", value: "SwiftUI + AVSpeech + Speech + Vision + 自绘画板")
             }
 
@@ -125,9 +119,7 @@ struct SettingsView: View {
             Button("取消", role: .cancel) { bookToDelete = nil }
         } message: {
             if let book = bookToDelete {
-                Text(book.isBuiltIn
-                     ? "内置词库将从列表移除，可在本页或首页点「恢复内置」找回。"
-                     : "自定义词库文件将从设备删除，此操作不可恢复。")
+                Text("「\(book.name)」文件将从设备删除，此操作不可恢复。")
             }
         }
     }

@@ -14,6 +14,9 @@ final class SpeechRecognitionService: ObservableObject {
     @Published private(set) var audioLevel: Float = 0
     @Published private(set) var errorMessage: String?
     @Published private(set) var authorizationStatus: SFSpeechRecognizerAuthorizationStatus = .notDetermined
+    /// 本次录音的本地文件地址，识别后可回放供个人评判
+    @Published private(set) var recordedAudioURL: URL?
+    @Published private(set) var isPlayingRecording = false
 
     private let audioEngine = AVAudioEngine()
     private var recognitionRequest: SFSpeechAudioBufferRecognitionRequest?
@@ -23,10 +26,27 @@ final class SpeechRecognitionService: ObservableObject {
     private var silenceTimer: Timer?
     private var lastVoiceAt = Date.distantPast
     private var hasDetectedVoice = false
+    /// 录音缓存文件（每次开始覆盖），存 Caches，无需长期保留
+    private var audioFile: AVAudioFile?
+    private var audioPlayer: AVAudioPlayer?
+    private let playerDelegate = RecordingPlayerDelegate()
+
+    private static var recordingFileURL: URL {
+        let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first!
+        return dir.appendingPathComponent("last_pronunciation_recording.caf")
+    }
 
     init() {
         recognizer = SFSpeechRecognizer(locale: Locale(identifier: "en-US"))
         authorizationStatus = SFSpeechRecognizer.authorizationStatus()
+        NotificationCenter.default.addObserver(
+            forName: .recordingPlaybackFinished,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.isPlayingRecording = false
+            self?.audioPlayer = nil
+        }
     }
 
     // MARK: - 权限
@@ -119,8 +139,15 @@ final class SpeechRecognitionService: ObservableObject {
             return
         }
 
+        // 同步把麦克风数据落盘，识别后回放供用户自我评判
+        let recURL = Self.recordingFileURL
+        audioFile = try? AVAudioFile(forWriting: recURL, settings: recordingFormat.settings)
+        recordedAudioURL = audioFile == nil ? nil : recURL
+        let fileForTap = audioFile
+
         inputNode.installTap(onBus: 0, bufferSize: 1024, format: recordingFormat) { [weak self] buffer, _ in
             request.append(buffer)
+            try? fileForTap?.write(from: buffer)
             guard let channelData = buffer.floatChannelData?[0] else { return }
             let frameLength = Int(buffer.frameLength)
             guard frameLength > 0 else { return }
@@ -174,11 +201,50 @@ final class SpeechRecognitionService: ObservableObject {
     }
 
     func cancel() {
+        stopRecordingPlayback()
         finishRecording(notify: false)
     }
 
     func clearError() {
         errorMessage = nil
+    }
+
+    // MARK: - 录音回放
+
+    /// 回放用户刚才的录音，供与标准发音对比、自我评判
+    func playRecording() {
+        guard let url = recordedAudioURL,
+              FileManager.default.fileExists(atPath: url.path) else {
+            errorMessage = "暂无录音可回放。"
+            return
+        }
+        stopRecordingPlayback()
+        // 录音结束后会话被停用，回放前切回 playback
+        let session = AVAudioSession.sharedInstance()
+        try? session.setCategory(.playback, mode: .default, options: [.duckOthers])
+        try? session.setActive(true, options: [])
+        do {
+            let player = try AVAudioPlayer(contentsOf: url)
+            player.delegate = playerDelegate
+            player.prepareToPlay()
+            audioPlayer = player
+            player.play()
+            isPlayingRecording = true
+        } catch {
+            errorMessage = "录音回放失败：\(error.localizedDescription)"
+        }
+    }
+
+    func stopRecordingPlayback() {
+        audioPlayer?.stop()
+        audioPlayer = nil
+        isPlayingRecording = false
+    }
+
+    /// 丢弃当前录音（换词/重答时调用），避免误回放上一题
+    func clearRecording() {
+        stopRecordingPlayback()
+        recordedAudioURL = nil
     }
 
     // MARK: - Private
@@ -215,6 +281,7 @@ final class SpeechRecognitionService: ObservableObject {
         recognitionTask?.cancel()
         recognitionRequest = nil
         recognitionTask = nil
+        audioFile = nil // 关闭写入句柄，文件已完整落盘
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
 
         if notify && wasRecording {
@@ -237,6 +304,7 @@ final class SpeechRecognitionService: ObservableObject {
         audioEngine.inputNode.removeTap(onBus: 0)
         recognitionRequest = nil
         recognitionTask = nil
+        audioFile = nil
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 
@@ -244,4 +312,18 @@ final class SpeechRecognitionService: ObservableObject {
         audioEngine.stop()
         recognitionTask?.cancel()
     }
+}
+
+/// AVAudioPlayer 回调：播放结束或中断时同步回放状态
+private final class RecordingPlayerDelegate: NSObject, AVAudioPlayerDelegate {
+    func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
+        DispatchQueue.main.async {
+            // 通过通知让服务清零状态，避免在 delegate 里持有服务造成循环引用
+            NotificationCenter.default.post(name: .recordingPlaybackFinished, object: nil)
+        }
+    }
+}
+
+extension Notification.Name {
+    static let recordingPlaybackFinished = Notification.Name("recordingPlaybackFinished")
 }

@@ -5,6 +5,7 @@ struct PronunciationSetupView: View {
 
     @EnvironmentObject var libraryStore: WordLibraryStore
     @EnvironmentObject var trainingProgress: TrainingProgressStore
+    @EnvironmentObject var settings: SettingsStore
 
     @State private var selectedBookId: UUID?
     @State private var rangeMode: RangeMode = .all
@@ -30,7 +31,7 @@ struct PronunciationSetupView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 } else {
-                    Picker("词库", selection: $selectedBookId) {
+                    Picker("词库", selection: bookBinding) {
                         ForEach(libraryStore.allBooks) { book in
                             Text("\(book.name)（\(book.count) 词）")
                                 .tag(Optional(book.id))
@@ -101,9 +102,21 @@ struct PronunciationSetupView: View {
         return libraryStore.book(by: id)
     }
 
+    private var bookBinding: Binding<UUID?> {
+        Binding(
+            get: { selectedBookId },
+            set: { newValue in
+                selectedBookId = newValue
+                if let id = newValue, let book = libraryStore.book(by: id) {
+                    settings.rememberBook(book)
+                }
+            }
+        )
+    }
+
     private func setupDefaults() {
         if selectedBookId == nil {
-            selectedBookId = libraryStore.allBooks.first?.id
+            selectedBookId = settings.resolvedBookID(in: libraryStore.allBooks)
         }
         guard let count = selectedBook?.count, count > 0 else { return }
         // 选定范围时默认仍是全部，避免一进入就被固定数量截断

@@ -163,24 +163,9 @@ struct HomeView: View {
 
     private var librarySection: some View {
         Section {
-            // 删除选项不常驻，只在对应词库行左划后出现
+            // 仅自定义词库左划出现删除；内置词库不可删除
             ForEach(libraryStore.allBooks) { book in
-                NavigationLink {
-                    WordBookSelectionView(preselectedBook: book)
-                } label: {
-                    bookRow(book)
-                }
-                .buttonStyle(.plain)
-                .listRowInsets(EdgeInsets(top: 5, leading: 16, bottom: 5, trailing: 16))
-                .listRowSeparator(.hidden)
-                .listRowBackground(Color.clear)
-                .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                    Button(role: .destructive) {
-                        bookToDelete = book
-                    } label: {
-                        Label("删除", systemImage: "trash")
-                    }
-                }
+                bookNavigationRow(book)
             }
 
             if libraryStore.allBooks.isEmpty {
@@ -206,6 +191,28 @@ struct HomeView: View {
                 }
             }
             .padding(.horizontal, 16)
+        }
+    }
+
+    /// 词库行：内置词库不可删除，左划删除只对自定义词库生效
+    private func bookNavigationRow(_ book: WordBook) -> some View {
+        NavigationLink {
+            WordBookSelectionView(preselectedBook: book)
+        } label: {
+            bookRow(book)
+        }
+        .buttonStyle(.plain)
+        .listRowInsets(EdgeInsets(top: 5, leading: 16, bottom: 5, trailing: 16))
+        .listRowSeparator(.hidden)
+        .listRowBackground(Color.clear)
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+            if !book.isBuiltIn {
+                Button(role: .destructive) {
+                    bookToDelete = book
+                } label: {
+                    Label("删除", systemImage: "trash")
+                }
+            }
         }
     }
 
