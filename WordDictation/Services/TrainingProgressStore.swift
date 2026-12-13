@@ -96,7 +96,9 @@ final class TrainingProgressStore: ObservableObject {
             candidates = base
         }
 
-        let picked = Array(candidates.prefix(count))
+        // 传入明确计划时（今日新词 + 到期复习），整份计划都要练；
+        // count 只限制「新词数」，不能再把后面的到期复习词截断掉。
+        let picked = plannedWords.isEmpty ? Array(candidates.prefix(count)) : candidates
         guard !picked.isEmpty else { return [] }
         progress.queue = picked.map(Self.key)
         progress.index = 0

@@ -17,7 +17,7 @@ struct QuizItem: Codable, Identifiable, Hashable {
 }
 
 /// 一次完整的听写会话
-struct QuizSession: Codable, Identifiable {
+struct QuizSession: Codable, Identifiable, Hashable {
     let id: UUID
     let bookId: UUID
     let bookName: String

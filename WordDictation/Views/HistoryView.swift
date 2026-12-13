@@ -4,8 +4,8 @@ import SwiftUI
 struct HistoryView: View {
 
     @EnvironmentObject var historyStore: HistoryStore
+    @EnvironmentObject var flow: DictationFlowController
     @State private var showClearAlert = false
-    @State private var selectedSession: QuizSession?
 
     var body: some View {
         Group {
@@ -18,11 +18,12 @@ struct HistoryView: View {
                     }
                     Section("听写记录") {
                         ForEach(historyStore.sessions) { session in
-                            NavigationLink {
-                                ResultView(session: session)
+                            Button {
+                                flow.navigate(to: .result(session), tab: 1)
                             } label: {
                                 sessionRow(session)
                             }
+                            .buttonStyle(.plain)
                         }
                         .onDelete(perform: deleteHistory)
                     }

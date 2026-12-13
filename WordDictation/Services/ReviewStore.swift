@@ -18,8 +18,8 @@ struct WordReview: Codable, Hashable, Identifiable {
 ///
 /// 规则（简化 SM-2 阶梯）：
 /// - 答对：间隔按 1 → 2 → 4 → 7 → 15 → 30 → 60 → 120 天递增
-/// - 答错 / 跳过：间隔归零，10 分钟后重新出现
-/// - 从未复习过的词视为“已到期”，可立即加入听写
+/// - 答错 / 跳过：间隔归零，只能作为新词/普通练习再出现，不算到期复习
+/// - 只有至少答对过一次、且间隔到期的词才进入「到期复习」
 ///
 /// 持久化到 Documents/Review/reviews.json，与历史成绩互不干扰。
 final class ReviewStore: ObservableObject {
@@ -88,18 +88,26 @@ final class ReviewStore: ObservableObject {
         reviews[Self.normalizedKey(word.spelling)] == nil
     }
 
-    /// 该词是否到期（没学过 = 到期）
+    /// 是否属于「到期复习」：
+    /// 必须有复习记录、至少答对过一次（repetition > 0）、
+    /// 且已按艾宾浩斯阶梯到达下次复习时间。答错重置的词与没学过的词都不算。
     func isDue(_ word: Word) -> Bool {
-        guard let r = reviews[Self.normalizedKey(word.spelling)] else { return true }
+        guard let r = reviews[Self.normalizedKey(word.spelling)] else { return false }
+        guard r.repetition > 0, r.intervalDays > 0 else { return false }
         return r.dueAt <= Date()
     }
 
-    /// 生成“今日计划”：最多 newCount 个新词 + 所有到期复习词
-    /// - 新词按词库原顺序取前 newCount 个，复习词按到期时间从早到晚
-    /// - 新词不足时用已到期复习词补齐到 newCount（避免首日词库小导致题量过少）
+    /// 答错过、间隔归零的词：不算到期复习，但要当成待重新学习的词回到每日计划
+    func needsRelearn(_ word: Word) -> Bool {
+        guard let r = reviews[Self.normalizedKey(word.spelling)] else { return false }
+        return r.repetition == 0
+    }
+
+    /// 生成“今日计划”：最多 newCount 个新词/待重学词 + 所有按遗忘曲线到期的复习词。
+    /// 复习词是在新词额度之外追加的，不会被 newCount 截断。
     func dailyPlan(from words: [Word], newCount: Int) -> [Word] {
-        let fresh = words.filter { isNew($0) }
-        let review = dueWords(from: words.filter { !isNew($0) })
+        let fresh = words.filter { isNew($0) || needsRelearn($0) }
+        let review = dueWords(from: words)
         return Array(fresh.prefix(max(0, newCount))) + review
     }
 

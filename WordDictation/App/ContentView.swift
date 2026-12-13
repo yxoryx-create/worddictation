@@ -10,14 +10,10 @@ struct ContentView: View {
 
     var body: some View {
         TabView(selection: $flow.selectedTab) {
-            NavigationStack(path: $flow.path) {
+            NavigationStack(path: $flow.dictationPath) {
                 HomeView()
                     .navigationDestination(for: DictationFlowController.Route.self) { route in
-                        DictationView(book: route.book,
-                                      words: route.words,
-                                      inputMode: route.inputMode,
-                                      speakMode: route.speakMode,
-                                      tracksPlan: route.tracksPlan)
+                        destination(for: route)
                     }
             }
             .tabItem {
@@ -25,8 +21,11 @@ struct ContentView: View {
             }
             .tag(0)
 
-            NavigationStack {
+            NavigationStack(path: $flow.historyPath) {
                 HistoryView()
+                    .navigationDestination(for: DictationFlowController.Route.self) { route in
+                        destination(for: route)
+                    }
             }
             .tabItem {
                 Label("历史", systemImage: "clock.arrow.circlepath")
@@ -44,26 +43,65 @@ struct ContentView: View {
         .tint(.blue)
         .environmentObject(flow)
     }
+
+    /// 所有页面跳转统一走导航路径：List 里不再用 NavigationLink，就不会出现右侧 `>` 箭头
+    @ViewBuilder
+    private func destination(for route: DictationFlowController.Route) -> some View {
+        switch route {
+        case .dictation(let book, let words, let inputMode, let speakMode, let tracksPlan):
+            DictationView(book: book,
+                          words: words,
+                          inputMode: inputMode,
+                          speakMode: speakMode,
+                          tracksPlan: tracksPlan)
+        case .wordBookSelection(let book):
+            WordBookSelectionView(preselectedBook: book)
+        case .pronunciationSetup:
+            PronunciationSetupView()
+        case .slideshowSetup:
+            SlideshowSetupView()
+        case .importCSV:
+            ImportView()
+        case .result(let session):
+            ResultView(session: session)
+        }
+    }
 }
 
-/// 听写流程导航控制器。
-/// 结果页的「下一轮 / 再来一组 / 重练错题」必须丢弃旧的听写页 + 结果页，
-/// 再从首页压入新一轮；否则退出新一轮会回到旧结果页，返回首页会回到上一轮最后一词。
+/// 导航控制器。
+/// - 首页/历史的普通跳转用 `navigate` 追加路径，List 行改用 Button，去掉系统 `>`。
+/// - 结果页的「下一轮 / 再来一组 / 重练错题」必须清空旧栈再从首页压入新一轮；
+///   否则退出新一轮会回到旧结果页，返回首页会回到上一轮最后一词。
 @MainActor
 final class DictationFlowController: ObservableObject {
 
-    struct Route: Hashable {
-        let book: WordBook
-        let words: [Word]
-        let inputMode: QuizItem.InputMode
-        let speakMode: QuizSession.SpeakMode
-        let tracksPlan: Bool
+    enum Route: Hashable {
+        case dictation(book: WordBook,
+                       words: [Word],
+                       inputMode: QuizItem.InputMode,
+                       speakMode: QuizSession.SpeakMode,
+                       tracksPlan: Bool)
+        case wordBookSelection(WordBook?)
+        case pronunciationSetup
+        case slideshowSetup
+        case importCSV
+        case result(QuizSession)
     }
 
-    @Published var path = NavigationPath()
+    @Published var dictationPath = NavigationPath()
+    @Published var historyPath = NavigationPath()
     @Published var selectedTab = 0
 
-    /// 从任意位置开启新一轮听写：清空整条栈后只保留「首页 → 新一轮」
+    /// 普通页面跳转（不重置已有栈）
+    func navigate(to route: Route, tab: Int = 0) {
+        if tab == 1 {
+            historyPath.append(route)
+        } else {
+            dictationPath.append(route)
+        }
+    }
+
+    /// 从任意位置开启新一轮听写：清空所有旧栈后只保留「首页 → 新一轮」
     func start(book: WordBook,
                words: [Word],
                inputMode: QuizItem.InputMode,
@@ -71,18 +109,20 @@ final class DictationFlowController: ObservableObject {
                tracksPlan: Bool) {
         guard !words.isEmpty else { return }
         selectedTab = 0
-        path = NavigationPath()
-        path.append(Route(book: book,
-                          words: words,
-                          inputMode: inputMode,
-                          speakMode: speakMode,
-                          tracksPlan: tracksPlan))
+        dictationPath = NavigationPath()
+        historyPath = NavigationPath()
+        dictationPath.append(Route.dictation(book: book,
+                                             words: words,
+                                             inputMode: inputMode,
+                                             speakMode: speakMode,
+                                             tracksPlan: tracksPlan))
     }
 
     /// 结果页「返回首页」：直接回到听写首页，不再经过上一轮的最后一词
     func goHome() {
         selectedTab = 0
-        path = NavigationPath()
+        dictationPath = NavigationPath()
+        historyPath = NavigationPath()
     }
 }
 

@@ -5,6 +5,7 @@ struct HomeView: View {
 
     @EnvironmentObject var libraryStore: WordLibraryStore
     @EnvironmentObject var historyStore: HistoryStore
+    @EnvironmentObject var flow: DictationFlowController
 
     @State private var bookToDelete: WordBook?
 
@@ -22,24 +23,19 @@ struct HomeView: View {
             }
 
             // 每个快捷入口必须是独立的 List row。
-            // 一个 row 里放多个 NavigationLink 时，整行会被合并成单一点击区，
-            // 点任意位置都跳到同一个目标（曾导致点任何模块都进导入页）。
+            // 统一用 Button + 导航路径跳转，避免 NavigationLink 在 List 行尾显示 `>`。
             Section {
                 quickEntry(icon: "play.circle.fill", title: "开始听写",
-                           subtitle: "选词库 → 选范围 → 开始", highlighted: true) {
-                    WordBookSelectionView()
-                }
+                           subtitle: "选词库 → 选范围 → 开始", highlighted: true,
+                           route: .wordBookSelection(nil))
                 quickEntry(icon: "mic.fill", title: "发音跟读",
-                           subtitle: "看中文读英文 · 语音识别匹配") {
-                    PronunciationSetupView()
-                }
+                           subtitle: "看中文读英文 · 语音识别匹配",
+                           route: .pronunciationSetup)
                 quickEntry(icon: "rectangle.on.rectangle.angled", title: "幻灯片展示",
-                           subtitle: "整屏学习 · 自动播放朗读") {
-                    SlideshowSetupView()
-                }
-                quickEntry(icon: "square.and.arrow.down", title: "导入自定义词库") {
-                    ImportView()
-                }
+                           subtitle: "整屏学习 · 自动播放朗读",
+                           route: .slideshowSetup)
+                quickEntry(icon: "square.and.arrow.down", title: "导入自定义词库",
+                           route: .importCSV)
             } header: {
                 Text("快速开始")
                     .font(.headline)
@@ -121,16 +117,16 @@ struct HomeView: View {
 
     // MARK: - 快速开始
 
-    /// 单个快捷入口 = 单个 List row，内部只含一个 NavigationLink
-    private func quickEntry<Destination: View>(
+    /// 单个快捷入口 = 单个 List row，用 Button 推导航路径，不带系统 `>` 箭头
+    private func quickEntry(
         icon: String,
         title: String,
         subtitle: String? = nil,
         highlighted: Bool = false,
-        @ViewBuilder destination: () -> Destination
+        route: DictationFlowController.Route
     ) -> some View {
-        NavigationLink {
-            destination()
+        Button {
+            flow.navigate(to: route)
         } label: {
             HStack(spacing: 12) {
                 Image(systemName: icon)
@@ -145,8 +141,6 @@ struct HomeView: View {
                     }
                 }
                 Spacer()
-                Image(systemName: "chevron.right")
-                    .foregroundStyle(.tertiary)
             }
             .padding()
             .background(highlighted ? Color.blue : Color(.secondarySystemBackground))
@@ -196,8 +190,8 @@ struct HomeView: View {
 
     /// 词库行：内置词库不可删除，左划删除只对自定义词库生效
     private func bookNavigationRow(_ book: WordBook) -> some View {
-        NavigationLink {
-            WordBookSelectionView(preselectedBook: book)
+        Button {
+            flow.navigate(to: .wordBookSelection(book))
         } label: {
             bookRow(book)
         }
@@ -252,4 +246,5 @@ struct HomeView: View {
     .environmentObject(HistoryStore.shared)
     .environmentObject(SpeechService.shared)
     .environmentObject(SettingsStore.shared)
+    .environmentObject(DictationFlowController())
 }
