@@ -109,6 +109,21 @@ final class TrainingProgressStore: ObservableObject {
         return picked
     }
 
+    /// 取出当前组的完整词表与已完成位置（供幻灯片这类需要显示「101/200」的界面使用）。
+    /// 返回 words 是整组，startIndex 是已完成数；界面从第 startIndex 个词继续。
+    func currentGroup(from book: WordBook,
+                      mode: Mode,
+                      count: Int,
+                      plannedWords: [Word]) -> (words: [Word], startIndex: Int) {
+        _ = nextGroup(from: book, mode: mode, count: count, plannedWords: plannedWords)
+        guard let progress = snapshot.days[Self.dayKey()]?[mode.rawValue],
+              !progress.queue.isEmpty else { return ([], 0) }
+        let words = progress.queue.compactMap { key in
+            book.words.first { Self.key($0) == key }
+        }
+        return (words, min(progress.index, words.count))
+    }
+
     /// 当前词完成：推进到组内下一词；组尾自动清空，下次进入生成新组。
     func completeCurrentWord(book: WordBook, mode: Mode) {
         let day = Self.dayKey()

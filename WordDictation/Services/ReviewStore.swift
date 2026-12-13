@@ -103,12 +103,14 @@ final class ReviewStore: ObservableObject {
         return r.repetition == 0
     }
 
-    /// 生成“今日计划”：最多 newCount 个新词/待重学词 + 所有按遗忘曲线到期的复习词。
-    /// 复习词是在新词额度之外追加的，不会被 newCount 截断。
+    /// 生成“今日计划”：总题数严格等于设置里的数量。
+    /// 到期复习词优先安排（保证遗忘曲线生效），剩余名额补新词/待重学词。
     func dailyPlan(from words: [Word], newCount: Int) -> [Word] {
+        let limit = max(0, newCount)
+        let review = Array(dueWords(from: words).prefix(limit))
         let fresh = words.filter { isNew($0) || needsRelearn($0) }
-        let review = dueWords(from: words)
-        return Array(fresh.prefix(max(0, newCount))) + review
+        let newWords = Array(fresh.prefix(max(0, limit - review.count)))
+        return review + newWords
     }
 
     /// 从词库中取出所有到期词，按到期时间从早到晚

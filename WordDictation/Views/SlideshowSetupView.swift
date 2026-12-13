@@ -12,15 +12,9 @@ struct SlideshowSetupView: View {
     @State private var firstCount: Int = 10
     @State private var rangeStart: Int = 1
     @State private var rangeEnd: Int = 20
-    @State private var showWord = true
-    @State private var showPhonetic = true
-    @State private var showMeaning = true
-    @State private var showExample = true
-    @State private var speakEnabled = true
-    @State private var autoPlay = true
-    @State private var intervalSeconds = 5
     @State private var showSlideshow = false
     @State private var sessionWords: [Word] = []
+    @State private var slideshowStartIndex: Int = 0
 
     /// 展示自己的范围设置，与听写的「每日新词数」完全无关
     enum RangeMode: String, CaseIterable, Identifiable {
@@ -32,6 +26,40 @@ struct SlideshowSetupView: View {
 
     private var selectedBook: WordBook? {
         libraryStore.allBooks.first { $0.id == selectedBookId }
+    }
+
+    /// 幻灯片显示/播放设置全部走 SettingsStore 持久化，退出重进不回默认值
+    private var showWord: Bool {
+        get { settings.slideshowShowWord }
+        set { settings.slideshowShowWord = newValue }
+    }
+    private var showPhonetic: Bool {
+        get { settings.slideshowShowPhonetic }
+        set { settings.slideshowShowPhonetic = newValue }
+    }
+    private var showMeaning: Bool {
+        get { settings.slideshowShowMeaning }
+        set { settings.slideshowShowMeaning = newValue }
+    }
+    private var showExample: Bool {
+        get { settings.slideshowShowExample }
+        set { settings.slideshowShowExample = newValue }
+    }
+    private var speakEnabled: Bool {
+        get { settings.slideshowSpeakEnabled }
+        set { settings.slideshowSpeakEnabled = newValue }
+    }
+    private var autoPlay: Bool {
+        get { settings.slideshowAutoPlay }
+        set { settings.slideshowAutoPlay = newValue }
+    }
+    private var intervalSeconds: Int {
+        get { settings.slideshowIntervalSeconds }
+        set { settings.slideshowIntervalSeconds = newValue }
+    }
+    private func boolBinding(_ get: @escaping () -> Bool,
+                             set: @escaping (Bool) -> Void) -> Binding<Bool> {
+        Binding(get: get, set: set)
     }
 
     private var bookBinding: Binding<UUID?> {
@@ -99,10 +127,10 @@ struct SlideshowSetupView: View {
             }
 
             Section("显示内容") {
-                Toggle("单词", isOn: $showWord)
-                Toggle("音标", isOn: $showPhonetic)
-                Toggle("词义", isOn: $showMeaning)
-                Toggle("例句", isOn: $showExample)
+                Toggle("单词", isOn: boolBinding({ self.showWord }, set: { self.showWord = $0 }))
+                Toggle("音标", isOn: boolBinding({ self.showPhonetic }, set: { self.showPhonetic = $0 }))
+                Toggle("词义", isOn: boolBinding({ self.showMeaning }, set: { self.showMeaning = $0 }))
+                Toggle("例句", isOn: boolBinding({ self.showExample }, set: { self.showExample = $0 }))
             }
 
             Section("显示字号") {
@@ -128,11 +156,11 @@ struct SlideshowSetupView: View {
             }
 
             Section("朗读与播放") {
-                Toggle("朗读", isOn: $speakEnabled)
-                Toggle("自动播放", isOn: $autoPlay)
+                Toggle("朗读", isOn: boolBinding({ self.speakEnabled }, set: { self.speakEnabled = $0 }))
+                Toggle("自动播放", isOn: boolBinding({ self.autoPlay }, set: { self.autoPlay = $0 }))
                 if autoPlay {
                     Stepper("每 \(intervalSeconds) 秒切换",
-                            value: $intervalSeconds,
+                            value: Binding(get: { self.intervalSeconds }, set: { self.intervalSeconds = $0 }),
                             in: 2...20)
                 }
             }
@@ -143,10 +171,12 @@ struct SlideshowSetupView: View {
                     let scope = scopedWords
                     // 默认全部时传空计划，让续接逻辑回退到整个词库，彻底脱离每日新词数
                     let plan = rangeMode == .all ? [] : scope
-                    sessionWords = trainingProgress.nextGroup(from: book,
+                    let group = trainingProgress.currentGroup(from: book,
                                                               mode: .slideshow,
                                                               count: scope.count,
                                                               plannedWords: plan)
+                    sessionWords = group.words
+                    slideshowStartIndex = group.startIndex
                     showSlideshow = !sessionWords.isEmpty
                 } label: {
                     HStack {
@@ -172,6 +202,7 @@ struct SlideshowSetupView: View {
         .fullScreenCover(isPresented: $showSlideshow) {
             SlideshowView(book: selectedBook ?? WordBook(name: "词库", level: .test, words: [], isBuiltIn: false),
                           words: sessionWords,
+                          startIndex: slideshowStartIndex,
                           showWord: showWord,
                           showPhonetic: showPhonetic,
                           showMeaning: showMeaning,

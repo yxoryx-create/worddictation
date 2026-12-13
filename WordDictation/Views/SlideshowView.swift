@@ -6,8 +6,11 @@ struct SlideshowView: View {
 
     let book: WordBook
     let words: [Word]
+    /// 本次进入的起始位置（之前已完成的词数），往回翻不允许越过它
+    private let startIndex: Int
 
-    @State private var index: Int = 0
+    /// 当前展示位置（等于训练计划里已完成的词数，续接时从中间开始）
+    @State private var index: Int
     @State private var showWord: Bool
     @State private var showPhonetic: Bool
     @State private var showMeaning: Bool
@@ -24,6 +27,7 @@ struct SlideshowView: View {
 
     init(book: WordBook,
          words: [Word],
+         startIndex: Int = 0,
          showWord: Bool,
          showPhonetic: Bool,
          showMeaning: Bool,
@@ -34,6 +38,8 @@ struct SlideshowView: View {
          wordFontSize: Double = 64) {
         self.book = book
         self.words = words
+        self.startIndex = min(max(startIndex, 0), max(0, words.count - 1))
+        _index = State(initialValue: self.startIndex)
         _showWord = State(initialValue: showWord)
         _showPhonetic = State(initialValue: showPhonetic)
         _showMeaning = State(initialValue: showMeaning)
@@ -199,9 +205,18 @@ struct SlideshowView: View {
     private func advance(_ delta: Int) {
         guard !words.isEmpty else { return }
         if delta > 0 {
-            trainingProgress.completeCurrentWord(book: book, mode: .slideshow)
+            // 只有真正推进到下一个词时才计入训练进度；到队尾则循环回首词重新累计
+            if index + 1 >= words.count {
+                trainingProgress.clear(book: book, mode: .slideshow)
+                index = startIndex
+            } else {
+                trainingProgress.completeCurrentWord(book: book, mode: .slideshow)
+                index += 1
+            }
+        } else {
+            // 往回翻不越过本次进入的起点，避免与训练进度的已完成数错位
+            index = max(startIndex, index - 1)
         }
-        index = (index + delta + words.count) % words.count
     }
 }
 

@@ -13,12 +13,6 @@ struct WordBookSelectionView: View {
     var preselectedBook: WordBook?
 
     @State private var selectedBookId: UUID?
-    @State private var rangeMode: RangeMode = .daily
-    @State private var rangeStart: Int = 1
-    @State private var rangeEnd: Int = 20
-    @State private var randomCount: Int = 10
-    @State private var inputMode: QuizItem.InputMode = .handwriting
-    @State private var speakMode: QuizSession.SpeakMode = .wordOnly
     @State private var showStartSheet = false
     @State private var sessionWords: [Word] = []
 
@@ -29,6 +23,35 @@ struct WordBookSelectionView: View {
         case slice    = "指定范围"
         case random   = "随机抽取"
         var id: String { rawValue }
+    }
+
+    /// 听写设置全部走 SettingsStore 持久化，进入/退出不再重置
+    private var rangeMode: RangeMode {
+        get { RangeMode(rawValue: settings.dictationRangeMode) ?? .daily }
+        set { settings.dictationRangeMode = newValue.rawValue }
+    }
+    private var rangeModeBinding: Binding<RangeMode> {
+        Binding(get: { self.rangeMode }, set: { self.rangeMode = $0 })
+    }
+    private var rangeStart: Int {
+        get { settings.dictationRangeStart }
+        set { settings.dictationRangeStart = newValue }
+    }
+    private var rangeEnd: Int {
+        get { settings.dictationRangeEnd }
+        set { settings.dictationRangeEnd = newValue }
+    }
+    private var randomCount: Int {
+        get { settings.dictationRandomCount }
+        set { settings.dictationRandomCount = newValue }
+    }
+    private var inputMode: QuizItem.InputMode {
+        get { settings.inputMode }
+        set { settings.inputMode = newValue }
+    }
+    private var speakMode: QuizSession.SpeakMode {
+        get { settings.speakMode }
+        set { settings.speakMode = newValue }
     }
 
     init(preselectedBook: WordBook? = nil) {
@@ -108,7 +131,7 @@ struct WordBookSelectionView: View {
 
     private var rangeSection: some View {
         Section("范围") {
-            Picker("范围", selection: $rangeMode) {
+            Picker("范围", selection: rangeModeBinding) {
                 ForEach(RangeMode.allCases) { Text($0.rawValue).tag($0) }
             }
             .pickerStyle(.segmented)
@@ -116,7 +139,7 @@ struct WordBookSelectionView: View {
             switch rangeMode {
             case .daily:
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("今日：\(settings.dailyNewWordCount) 个新词 + 到期复习词")
+                    Text("今日共 \(dailyPlanCount()) 题（到期复习优先 + 新词补足）")
                         .font(.caption)
                     Text("新词 \(newWordCount(in: selectedBook)) 个 · 待复习 \(ReviewStore.shared.dueCount(in: selectedBook?.words ?? [])) 个，共 \(dailyPlanCount()) 题")
                         .font(.caption2)
@@ -138,15 +161,18 @@ struct WordBookSelectionView: View {
                         .foregroundStyle(.secondary)
                 }
             case .slice:
-                NumberInputRow(title: "起始序号", value: $rangeStart,
+                NumberInputRow(title: "起始序号",
+                               value: Binding(get: { self.rangeStart }, set: { self.rangeStart = $0 }),
                                range: 1...max(1, selectedBook?.count ?? 1))
-                NumberInputRow(title: "结束序号", value: $rangeEnd,
+                NumberInputRow(title: "结束序号",
+                               value: Binding(get: { self.rangeEnd }, set: { self.rangeEnd = $0 }),
                                range: 1...max(1, selectedBook?.count ?? 1))
                 Text("共 \(selectedBook?.count ?? 0) 词，序号越界自动收敛")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             case .random:
-                NumberInputRow(title: "抽取词数", value: $randomCount,
+                NumberInputRow(title: "抽取词数",
+                               value: Binding(get: { self.randomCount }, set: { self.randomCount = $0 }),
                                range: 1...max(1, selectedBook?.count ?? 1), unit: "词")
             }
         }
@@ -155,7 +181,7 @@ struct WordBookSelectionView: View {
     @ViewBuilder
     private var modeSection: some View {
         Section("输入方式") {
-            Picker("输入", selection: $inputMode) {
+            Picker("输入", selection: settings.inputModeBinding) {
                 Text("键盘输入").tag(QuizItem.InputMode.keyboard)
                 Text("手写识别").tag(QuizItem.InputMode.handwriting)
                 Text("选择题").tag(QuizItem.InputMode.multipleChoice)
@@ -163,7 +189,7 @@ struct WordBookSelectionView: View {
             .pickerStyle(.segmented)
         }
         Section("朗读内容") {
-            Picker("朗读", selection: $speakMode) {
+            Picker("朗读", selection: settings.speakModeBinding) {
                 ForEach(QuizSession.SpeakMode.allCases) { mode in
                     Text(mode.displayName).tag(mode)
                 }
@@ -213,10 +239,9 @@ struct WordBookSelectionView: View {
                 settings.rememberBook(book)
             }
         }
-        // 默认输入方式取自全局设置（默认手写）
-        inputMode = settings.inputMode
+        // 输入方式/朗读内容/范围均已在 SettingsStore 中持久化，这里只做越界收敛
         if let book = selectedBook {
-            if rangeEnd > book.count { rangeEnd = min(20, book.count) }
+            if rangeEnd > book.count { rangeEnd = book.count }
             if rangeStart > book.count { rangeStart = 1 }
             if randomCount > book.count { randomCount = book.count }
         }
